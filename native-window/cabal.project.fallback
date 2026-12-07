@@ -1,0 +1,4 @@
+packages: .
+
+package table-view-window
+  flags: -native-window
