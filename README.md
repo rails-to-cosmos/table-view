@@ -49,6 +49,10 @@ pagination, Org links, and native acceleration in [`examples/`](examples/).
 Run `make check` for type checks and the full ERT suite. See the
 [development guide](docs/guide.org#development) for individual targets.
 
+The [Haskell code style](CODESTYLE.md) applies to the owned Haskell sources in
+[`native-window/`](native-window/). Vendored packages retain their upstream
+conventions.
+
 ## License
 
 MIT © 2025-2026 Dmitry Akatov. See [LICENSE](LICENSE).

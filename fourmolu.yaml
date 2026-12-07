@@ -1,0 +1,4 @@
+indentation: 4
+column-limit: 100
+record-brace-space: true
+single-constraint-parens: never
