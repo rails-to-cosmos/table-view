@@ -76,3 +76,27 @@ bump-version:
 
 ELPA_TOOLS ?= $(abspath ../elpa)
 -include $(ELPA_TOOLS)/package.mk
+
+FOURMOLU_VERSION := 0.17.0.0
+HLINT_VERSION := 3.8
+STYLE_BUILD := dist-newstyle/style
+STYLE_BIN := $(abspath $(STYLE_BUILD)/bin-$(FOURMOLU_VERSION)-$(HLINT_VERSION))
+HASKELL_SOURCES = $(filter %.hs %.lhs %.hsc,$(shell git ls-files -- native-window/app native-window/src))
+
+.PHONY: style-tools format format-check haskell-lint style-check
+style-tools:
+	cabal install --project-file=cabal.project.style --builddir="$(STYLE_BUILD)" --independent-goals \
+		--installdir="$(STYLE_BIN)" --install-method=copy --overwrite-policy=always \
+		fourmolu-$(FOURMOLU_VERSION) hlint-$(HLINT_VERSION)
+
+haskell-lint:
+	"$(STYLE_BIN)/hlint" -j4 $(HASKELL_SOURCES)
+	"$(STYLE_BIN)/hlint" --cpp-define=NATIVE_WINDOW=1 native-window/src/TableView/Window.hs
+
+format:
+	python3 tools/format-haskell "$(STYLE_BIN)/fourmolu" inplace $(HASKELL_SOURCES)
+
+format-check:
+	python3 tools/format-haskell "$(STYLE_BIN)/fourmolu" check $(HASKELL_SOURCES)
+
+style-check: haskell-lint format-check

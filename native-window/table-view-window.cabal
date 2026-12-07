@@ -18,7 +18,7 @@ flag native-window
 library
   exposed-modules:  TableView.Window
   hs-source-dirs:   src
-  ghc-options:      -Wall
+  ghc-options:      -Wall -Werror=incomplete-patterns
   -- `text' is unconditional: the public signatures (feed source, quit reason)
   -- name `Text' even in the base-only stub build.
   build-depends:
@@ -43,7 +43,7 @@ library
 executable table-view-window
   main-is:          Main.hs
   hs-source-dirs:   app
-  ghc-options:      -Wall -threaded
+  ghc-options:      -Wall -Werror=incomplete-patterns -threaded
   build-depends:
       base
     , table-view-window

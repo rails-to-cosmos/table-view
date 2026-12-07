@@ -53,6 +53,20 @@ The generalization for table-view: drop nothing, rename the module out of the
 =Glance.*= namespace, and keep the three handlers — they are producer-agnostic
 already (a table page that never posts =quit= simply never closes itself).
 
+* Haskell checks
+
+Follow [[file:../CODESTYLE.md][the Haskell code style]] for the shell and launcher.
+With GHC 9.6.7, Cabal, and Python 3 available, run =make style-tools= once,
+then =make format= to apply Fourmolu and =make style-check= for offline
+formatting and lint checks. These targets cover both =NATIVE_WINDOW=
+branches. Keep CPP branches at the top level with single-line directives
+and complete declarations or imports in each branch.
+
+The GitHub workflow runs =make style-check= and builds the fallback. Run
+=cabal build --project-file=cabal.project.fallback= from =native-window/=
+to compile the library and launcher without GTK or a display server.
+Use =make native-window= at the repository root for the GTK build.
+
 * The toolchain reality (why vendored bindings)
 
 This is the delivery's real cost, and it is entirely about the GTK bindings.

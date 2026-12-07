@@ -23,3 +23,5 @@ target/
 /.claude/
 .agnostic-llm/
 /dist/packages/
+
+/dist-newstyle/

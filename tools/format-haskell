@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Run Fourmolu on Haskell sources and their top-level CPP branches."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+CONDITION = re.compile(r"^#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b")
+
+
+def cpp_ranges(path):
+    lines = path.read_text(encoding="utf-8").split("\n")
+    start = None
+    ranges = []
+    for number, line in enumerate(lines, start=1):
+        directive = CONDITION.match(line)
+        if directive is None:
+            continue
+        kind = directive[1]
+        opens = kind in {"if", "ifdef", "ifndef"}
+        if line.rstrip().endswith("\\") or (opens and start is not None):
+            raise SystemExit(f"{path}:{number}: expected a single-line, non-nested CPP conditional")
+        if not opens:
+            if start is None:
+                raise SystemExit(f"{path}:{number}: CPP directive outside a conditional")
+            branch = [line for line in lines[start - 1 : number - 1] if line.strip()]
+            if branch:
+                if branch[0][0].isspace() or any(line.lstrip().startswith("#") for line in branch):
+                    raise SystemExit(f"{path}:{start}: expected complete top-level Haskell declarations")
+                ranges.append((start, number - 1))
+        start = None if kind == "endif" else number + 1
+    if start is not None:
+        raise SystemExit(f"{path}: missing #endif")
+    return ranges
+
+
+def main(binary, mode, *paths):
+    formatter = [binary, "--config=fourmolu.yaml", "--check-idempotence", "--mode", mode]
+    subprocess.run([*formatter, *paths], check=True)
+    # Fourmolu preserves blocks hidden by CPP when formatting a whole file.
+    for path in map(Path, paths):
+        for start, end in reversed(cpp_ranges(path)):
+            subprocess.run(
+                [*formatter, "--quiet", "--start-line", str(start), "--end-line", str(end), str(path)],
+                check=True,
+            )
+
+
+if __name__ == "__main__":
+    try:
+        main(*sys.argv[1:])
+    except FileNotFoundError as error:
+        sys.exit(str(error))
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)
