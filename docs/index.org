@@ -8,6 +8,9 @@ here and follow the links.
 User-facing installation, API, and renderer documentation lives in
 [[file:guide.org][the user guide]].
 
+The [[file:../CODESTYLE.md][Haskell code style]] applies to the owned
+=native-window/= Haskell sources.
+
 * Deliveries
 
 table-view is one renderer against one [[file:../SCHEMA.md][contract]], delivered several ways.  A

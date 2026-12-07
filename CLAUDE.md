@@ -16,6 +16,8 @@ Write all project documents as **Org-mode files** (`.org`).
   document (and link back).
 - Exception: the package `README.md` stays Markdown — it is the package's
   public, GitHub-rendered face and follows Emacs-package convention.
+- Keep the shared [Haskell style manifest](CODESTYLE.md) in Markdown so it
+  can be copied with its Fourmolu configuration across projects.
 
 ## Docstrings & comments
 
