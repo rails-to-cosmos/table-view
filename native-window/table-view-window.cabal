@@ -1,6 +1,6 @@
 cabal-version:      2.4
 name:               table-view-window
-version:            0.1.0.0
+version:            0.1.0.1
 synopsis:           Native-window delivery of table-view (WebKitGTK host for web/table-view.js)
 description:        A WebKitWebView filling a GtkWindow, showing a producer's
                     page that mounts web/table-view.js.  See docs/native-window.org.
