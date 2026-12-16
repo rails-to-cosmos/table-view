@@ -1,0 +1,21 @@
+#+TITLE: Share browser palette declarations
+#+OPTIONS: toc:nil num:nil
+
+[[file:../index.org][Wiki index]] · [[file:../web-renderer.org::*Palette & contrast][Palette and contrast]]
+
+* Decision
+
+Keep one set of theme properties per colour scheme in
+[[file:../../src/js/table-view.js][=injectStyle=]]. Each scheme used to repeat 19 declarations across
+automatic and explicit selection. Interpolate the same declarations
+in both places, following the existing shared colour constants.
+
+* Compatibility
+
+Keep the base selector first, the system preference next and explicit
+theme selectors last. Keep the four shared colours on the base rule.
+Host overrides depend on zero specificity. Compare parsed rules before
+and after the change, then run [[file:../../src/js/perf-driver.js][the browser checks]].
+
+The estimate was 76 repeated lines replaced by about 46 lines. Each
+new theme property takes two values instead of four declarations.

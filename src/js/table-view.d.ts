@@ -25,6 +25,7 @@ interface TableViewColumn {
   badges?: TableViewBadge[];
   values?: string[];
   multi?: boolean;
+  detail?: boolean;
   editable?: boolean;
   checkbox?: { checked: string; unchecked: string; appearance?: "switch" };
   compare?: string;
@@ -59,6 +60,7 @@ interface TableViewSortKey {
 
 interface TableViewRow {
   id: string;
+  icon?: string;
   cells?: Record<string, TableViewCell>;
   linked?: boolean;
   conflictCount?: number;
@@ -76,7 +78,13 @@ interface TableViewView {
   columns: TableViewColumn[];
   actions?: TableViewAction[];
   sort?: TableViewSort | TableViewSort[];
+  views?: TableViewSavedView[];
   rows?: TableViewRow[];
+}
+
+interface TableViewSavedView {
+  name: string;
+  query?: string;
 }
 
 type TableViewOp =
@@ -107,6 +115,8 @@ interface TableViewMountOptions {
     kind: "cell" | "header"
   ) => void;
   omnibox?: boolean;
+  persistentFilter?: boolean;
+  icons?: boolean;
   palette?: boolean;
   marks?: boolean;
   markGutter?: boolean;
@@ -348,6 +358,7 @@ interface TableViewDefinition {
   flaggedScope?: "filtered";
   create?: TableViewProducerDefinition | {action: string};
   sort?: TableViewSort | TableViewSort[];
+  views?: TableViewSavedView[];
   presentation?: TableViewMountOptions;
 }
 interface TableViewWidgetHost {

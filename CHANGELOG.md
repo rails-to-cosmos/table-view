@@ -71,6 +71,17 @@ the rails-to-cosmos ELPA archive publishes date-stamped snapshots.
   — under quotes without being read as something else.
 
 ### Fixed
+- Selecting a saved browser view replaces the previous query and sends one
+  request to the producer. Unknown view names leave local rows visible.
+- Light-mode links and tags remain readable on the gold selection. The
+  selected header and sort chip use a distinct pale green.
+- In Emacs, toggling action help refreshes the legend even with rows loaded.
+- Row marks update visibly on paged tables and when marking all rows. Bulk
+  actions receive the updated payload after a marked row is replaced.
+- Refresh keeps the current keyset page after backward navigation and clears
+  multiline fetch errors from the status line.
+- The native accelerator honors descending sorts and keeps each reopened
+  buffer subscribed after a process restart.
 - **`setQuery(q)` paints the strip it seeds.** `pushChip` fills the chips array
   and draws nothing, and the repaint sat in the empty-query branch — so a
   consumer restoring a non-empty query got chips in the state and an unchanged

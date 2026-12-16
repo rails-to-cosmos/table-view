@@ -178,16 +178,15 @@ impl Table {
         let (sort, filter) = (sub.sort.clone(), sub.filter.clone());
         let base = sub.client_rev;
         let gen = sub.gen;
-        let (last, last_matched, last_total) = (sub.last.clone(), sub.last_matched, sub.last_total);
         let view = self.view(&sort, &filter).ok()?;
         let matched = view.len();
         let total = self.total();
         let new = self.window_snaps(&view, offset, limit);
-        let ops = diff_ops(&last, &new);
         let rev = self.rev;
-        let sub = self.sub.as_mut().unwrap();
+        let sub = self.sub.as_mut()?;
+        let ops = diff_ops(&sub.last, &new);
         sub.last = new;
-        if ops.is_empty() && matched == last_matched && total == last_total {
+        if ops.is_empty() && matched == sub.last_matched && total == sub.last_total {
             return None;
         }
         sub.client_rev = rev;

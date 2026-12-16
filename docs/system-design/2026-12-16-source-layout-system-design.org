@@ -1,0 +1,43 @@
+#+TITLE: Source layout and delivery paths
+#+OPTIONS: toc:nil num:nil
+
+[[file:../index.org::*Deliveries][Deliveries]] · [[file:../guide.org::*Development][Development]] · [[file:../native-window.org][Native window]]
+
+The checkout groups sources by language. Installed packages and producers
+still use their original paths. Edit each file once under =src/=.
+
+| Source | Responsibility | Compatible checkout path |
+|--------+----------------+--------------------------|
+| [[file:../../src/lisp/][Lisp]] | Emacs renderer and optional bridge | Separate package directories |
+| [[file:../../src/rust/tvx/][Rust]] | =tvx= accelerator and unit tests | =native/tvx/= |
+| [[file:../../src/js/][JavaScript]] | Browser renderer, types, demo and checks | =web/= |
+| [[file:../../src/haskell/][Haskell]] | WebKitGTK host, launcher and vendored bindings | =native-window/= |
+
+Each Lisp package has its own directory so =package-vc= reads only that
+package's dependencies. Otherwise the bridge's dependency on the core
+can make the core depend on itself. The [[file:../../tests/lisp/][ERT suites]] live outside both
+packages. Use the [[file:../guide.org::*Installation][installation recipes]] to select a package.
+
+Only the Rust, JavaScript and Haskell compatibility paths require symlinks. The [[file:../../Makefile][build]] and [[file:../../packages.json][package manifest]] read the sources
+directly. The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies each harness by its source path. Both
+harnesses read the same vectors from the repository's =fixtures/parity/=.
+
+* Opening an accelerated table
+
+1. Emacs can load [[file:../../src/lisp/table-view/table-view.el][the core]] alone. Loading [[file:../../src/lisp/table-view-native/table-view-native.el][the bridge]] registers the optional
+   display function. The bridge resolves the loaded file's real directory.
+2. In a checkout, the crate is at =../../rust/tvx/= relative to the Lisp
+   directory. ELPA places the Lisp files at package level and bundles
+   the crate under =native/tvx/= in the native package.
+3. The bridge uses the configured program or resolves a protocol-versioned
+   cached binary. Building from source uses the bundled crate. If the
+   accelerator is unavailable, the existing [[file:../proposals/native-accelerator.org][fallback policy]] applies.
+   No consumer data or cache migration is required.
+
+* Verification
+
+Run =make check= for compilation, type checks and ERT, then
+=cargo test --locked --manifest-path src/rust/tvx/Cargo.toml= for Rust.
+Run =make web-perf= and the [[file:../web-renderer.org::*Wrapped row details][browser check]] for JavaScript. The
+[[file:../native-window.org::*Haskell checks][Haskell checks]] cover both CPP branches. Only =make dist= stages the
+GTK executable with its renderer. Treat =dist/= as generated output.

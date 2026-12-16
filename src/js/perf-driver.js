@@ -96,7 +96,8 @@ const mixed = (a, b, t) => "#" + rgb(a)
 /**
  * @param {string} rule  the selector text, up to and including its `{'
  */
-const cssText = () => document.head.children.map((e) => e.text).join("");
+const cssText = () => document.head.children.map((e) => e.text).join("")
+  .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, "").replace(/;}/g, "}");
 
 const FROST_RULE = ".tv-pal .tv-chip,.tv-summon .tv-chip";
 
@@ -148,9 +149,9 @@ function boxOf(rules, css) {
  * @param {"light"|"dark"} theme
  */
 function chipIn(theme) {
-  const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
-  const frost = p.frost || paletteIn(".tv-root{").frost;
-  const ground = p.bg || paletteIn(".tv-root{").bg;
+  const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
+  const frost = p.frost || paletteIn(":where(.tv-root){").frost;
+  const ground = p.bg || paletteIn(":where(.tv-root){").bg;
   const washPct = pctOf(p["chip-wash"]), edgePct = pctOf(p["chip-edge"]);
   return { frost, ground, washPct, edgePct,
            wash: mixed(ground, frost, washPct),
@@ -161,8 +162,8 @@ function chipIn(theme) {
  * @param {"light"|"dark"} theme  @param {string} name  @param {string} strength
  */
 function washIn(theme, name, strength) {
-  const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
-  const base = paletteIn(".tv-root{");
+  const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
+  const base = paletteIn(":where(.tv-root){");
   const colour = p[name] || base[name];
   const ground = p.bg || base.bg;
   const pct = pctOf(p[strength] !== undefined ? p[strength] : base[strength]);
@@ -384,6 +385,11 @@ class El {
     listeners++;
     if (!this.on.has(type)) this.on.set(type, []);
     this.on.get(type).push(fn);
+  }
+  removeEventListener(type, fn) {
+    const handlers = this.on.get(type);
+    const i = handlers ? handlers.indexOf(fn) : -1;
+    if (i !== -1) handlers.splice(i, 1);
   }
   dispatchEvent(ev) {
     if (!ev.target) ev.target = this;
@@ -719,10 +725,10 @@ async function sortOrder() {
 
 async function parityVectors() {
   console.log("\n== parity vectors");
-  const dir = path.join(__dirname, "..", "fixtures", "parity");
+  const dir = path.join(fs.realpathSync(__dirname), "..", "..", "fixtures", "parity");
   const read = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
   const manifest = read("manifest.json");
-  const mine = manifest.harnesses["web/perf-driver.js"];
+  const mine = manifest.harnesses["src/js/perf-driver.js"];
 
   check("the manifest lists every vector file",
         fs.readdirSync(dir).filter((f) => f !== "manifest.json").sort(),
@@ -803,7 +809,7 @@ async function metaValues() {
   check("a meta shows no count at all", nums.slice(0, 2), [0, 0]);
   check("its concrete siblings still do", nums.slice(2), [1, 1, 1, 0]);
   check("and those counts are the real ones", P.counts(), [2, 0, 1]);
-  const css = document.head.children.map((e) => e.text).join("");
+  const css = cssText();
   check("the dim class is italic as well as faint",
         /\.tv-ac-dim\{[^}]*font-style:italic/.test(css), true);
 
@@ -824,7 +830,7 @@ async function metaValues() {
   check("and what commits still wears the stars",
         P.handle.getQuery(), "state:*inactive*");
   check("a bare word reaches one through its column too",
-        P.type("active"), ["state:*active*", `"active"`]);
+        P.type("active"), ["state:*active*", "substring:active"]);
   check("chosen there as well", metaAt(), 0);
   check("while a word inside no meta reaches none of them",
         P.type("state:tive"), []);
@@ -982,11 +988,11 @@ async function rowMarks() {
           off.box.querySelector(".tv-hint").textContent.indexOf("marked"), -1);
   }
 
-  const M = driver(10, { marks: true });
+  const M = driver(10, { marks: true, markGutter: true });
   const rows = () => M.box.querySelectorAll(".tv-table tbody tr[data-id]");
   const washed = () => rows().filter((tr) => tr.classes.has("tv-marked"));
   const hint = () => M.box.querySelector(".tv-hint").textContent;
-  check("marks:true leads the header with a blank box cell",
+  check("markGutter:true leads the header with a blank box cell",
         [M.box.querySelectorAll("thead th").length, M.box.querySelector("th.tv-box").text],
         [columns.length + 1, ""]);
   check("and every row with a box cell of its own",
@@ -1181,9 +1187,9 @@ async function rowMarks() {
     const rowOfId = (id) => A.box.querySelectorAll("tbody tr[data-id]")
       .find((tr) => tr.dataset.id === id);
     const gutterHead = A.box.querySelector("th.tv-box");
-    check("flags:true alone leads every row with the gutter cell",
+    check("flags:true alone adds no gutter",
           [A.box.querySelectorAll("tbody td.tv-box").length,
-           gutterHead ? gutterHead.text : "no gutter"], [MARK_VIEW.rows.length, ""]);
+           gutterHead ? gutterHead.text : "no gutter"], [0, "no gutter"]);
     check("and the root does not wear the marking class, so no glyph is drawn in it",
           A.box.querySelector(".tv-root").classes.has("tv-marking"), false);
     h.flagRow("b");
@@ -1193,12 +1199,12 @@ async function rowMarks() {
     check("and the line counts it", A.box.querySelector(".tv-hint").textContent
             .indexOf("1 flagged") === 0, true);
     check("the edge rule is unscoped, the gutter being either state's",
-          cssText().indexOf(".tv-table tbody tr.tv-flagged td.tv-box{box-shadow:") !== -1,
+          cssText().indexOf(".tv-table tbody tr.tv-flagged td:first-child{box-shadow:") !== -1,
           true);
     A.box.querySelectorAll("tbody tr[data-id]")[0].children[0].click();
     await painted();
-    check("a click on the gutter marks nothing, and selects the row like any cell",
-          [h.getMarked(), h.getSelection().id, h.getSelection().col], [[], "a", null]);
+    check("a click on the first cell selects without marking",
+          [h.getMarked(), h.getSelection().id, h.getSelection().col], [[], "a", 0]);
     h.toggleMark("c");
     await painted();
     check("and nothing marks a row it does not draw",
@@ -1216,7 +1222,7 @@ async function rowMarks() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     const at = (sel) => css.indexOf(sel);
     check("zebra, then mark, then flag, then cursor",
           [at(".tv-table tbody tr.tv-alt{") < at(".tv-table tbody tr.tv-marked{"),
@@ -1224,7 +1230,7 @@ async function rowMarks() {
            at(".tv-table tbody tr.tv-flagged{") < at(".tv-table tbody tr.tv-sel{")],
           [true, true, true]);
 
-    const P = driver(MARK_VIEW, { marks: true });
+    const P = driver(MARK_VIEW, { marks: true, markGutter: true });
     const h = P.handle;
     const rowOfId = (id) => P.box.querySelectorAll("tbody tr[data-id]")
       .find((tr) => tr.dataset.id === id);
@@ -1238,8 +1244,8 @@ async function rowMarks() {
     check("and a flagged row keeps its class with no cursor on it",
           [rowOfId("b").classes.has("tv-flagged"), rowOfId("b").classes.has("tv-sel")],
           [true, false]);
-    check("the flag's edge is on the box cell, where no other state writes",
-          /tr\.tv-flagged td\.tv-box\{box-shadow:inset 3px 0 0 var\(--tv-flag\)\}/
+    check("the flag edge follows the first cell",
+          /tr\.tv-flagged td:first-child\{box-shadow:inset 3px 0 0 var\(--tv-flag\)\}/
             .test(css), true);
     check("and the checkbox glyph is drawn from the mark, independent of any ground",
           /tr\.tv-marked td\.tv-box::before\{content:"\[X\]"\}/.test(css), true);
@@ -1287,7 +1293,7 @@ async function rowMarks() {
     check("the flag is a red, which is nothing else the table paints",
           hue(L.colour) <= 15 || hue(L.colour) >= 345, true);
     for (const [theme, p] of [["light", L], ["dark", D]]) {
-      const pal = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
+      const pal = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
       check(`${theme}: body ink clears 7:1 on a flagged row`,
             ratio(pal.fg, p.wash) >= 7, true);
       check(`${theme}: the tag ink still clears 4.5:1 on it`,
@@ -1295,11 +1301,12 @@ async function rowMarks() {
       check(`${theme}: and the wash stays nearer the page than the solid flag`,
             ratio(p.ground, p.wash) < ratio(p.wash, p.colour), true);
     }
-    check("light is the strength the ink caps; two points more would break it",
-          ratio(paletteIn(':root[data-theme="light"] .tv-root{').muted,
-                mixed(L.ground, L.colour, L.pct + 0.02)) >= 4.5, false);
-    check("dark has headroom the light side does not",
-          ratio(paletteIn(':root[data-theme="dark"] .tv-root{').muted,
+    check("the light flag wash stays at eight percent", L.pct, 0.08);
+    check("the darker light-theme ink still clears the floor two points above the wash",
+          ratio(paletteIn(':where(:root[data-theme="light"] .tv-root){').muted,
+                mixed(L.ground, L.colour, L.pct + 0.02)) >= 4.5, true);
+    check("the dark wash also has headroom",
+          ratio(paletteIn(':where(:root[data-theme="dark"] .tv-root){').muted,
                 mixed(D.ground, D.colour, D.pct + 0.06)) >= 4.5, true);
     check("the mark and the flag are different hues, which is what separates them",
           Math.abs(hue(L.wash) - hue(L.colour)) < 45, true);
@@ -1428,7 +1435,7 @@ async function rowMarks() {
     await painted();
     check("and with no flags at all the segment goes", line(), "6 rows · unsorted");
 
-    const P = driver(MARK_VIEW, { marks: true });
+    const P = driver(MARK_VIEW, { marks: true, markGutter: true });
     P.handle.flagRow("a");
     P.handle.select("a");
     await painted();
@@ -1478,7 +1485,7 @@ async function rowMarks() {
   }
 
   {
-    const tall = driver(60, { marks: true }, 300);
+    const tall = driver(60, { marks: true, markGutter: true }, 300);
     const pad = tall.box.querySelector("tbody tr.tv-pad td");
     check("a spacer spans the mark column as well as the data ones",
           pad.attrs.get("colspan"), String(columns.length + 1));
@@ -1486,12 +1493,11 @@ async function rowMarks() {
 
   {
     const css = cssText();
-    const at = css.indexOf(".tv-table tbody tr.tv-marked{\n"
-                         + "  background:color-mix(in srgb,var(--tv-muted) var(--tv-mark-wash)");
+    const at = css.indexOf(".tv-table tbody tr.tv-marked{background:color-mix(in srgb,var(--tv-muted) var(--tv-mark-wash)");
     check("the marked row washes the muted ink, in a rule of its own", at !== -1, true);
     check("and the cursor's rule follows it", css.indexOf("tr.tv-sel{background") > at, true);
     for (const theme of ["light", "dark"]) {
-      const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
+      const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
       const ground = mixed(p.bg, p.muted, pctOf(p["mark-wash"]));
       check(theme + ": the mark ground is neither the page's nor the cursor's",
             [ground === p.bg, ground === p.sel], [false, false]);
@@ -1532,26 +1538,26 @@ async function columnWidths() {
   {
     const F = driver(widthView("a headline that runs on for a good while long"));
     check("the title column is the ONE column with no width of its own",
-          chOf(F.box), [6, 6, null, 12]);
+          chOf(F.box), [4, 4, null, 12]);
     check("and the table says so — fixed layout, and the class that turns it on",
           [F.box.querySelector(".tv-table").classes.has("tv-fill"),
            cssText().indexOf(".tv-table.tv-fill{table-layout:fixed}") !== -1],
           [true, true]);
 
     check("a badge column is measured by its BADGE and never by its header",
-          [chOf(F.box)[1], "Priority".length, "[#A]".length], [6, 8, 4]);
+          [chOf(F.box)[1], "Priority".length, "[#A]".length], [4, 8, 4]);
     check("the state column beside it reads the same rule",
-          [chOf(F.box)[0], "TODO".length], [6, 4]);
+          [chOf(F.box)[0], "TODO".length], [4, 4]);
 
     check("the table's min-width is the sized columns plus the title's floor",
-          F.box.querySelector(".tv-table").style.minWidth, "calc(64ch + 96px)");
+          F.box.querySelector(".tv-table").style.minWidth, "calc(60ch + 130px)");
   }
 
   {
     const S = driver(widthView("short"));
     check("a title narrower than the floor lowers it to its own content",
           [chOf(S.box), S.box.querySelector(".tv-table").style.minWidth],
-          [[6, 6, null, 12], "calc(29ch + 96px)"]);
+          [[4, 4, null, 12], "calc(25ch + 130px)"]);
   }
 
   {
@@ -1570,7 +1576,7 @@ async function columnWidths() {
   }
 
   {
-    const G = driver(widthView("short"), { marks: true });
+    const G = driver(widthView("short"), { marks: true, markGutter: true });
     const css = cssText();
     check("the gutter leads the colgroup and is the sheet's to size",
           [G.box.querySelectorAll(".tv-table colgroup col")[0].classes.has("tv-gut"),
@@ -1584,15 +1590,15 @@ async function columnWidths() {
     check("the coarse-pointer target survives the fixed layout, as a width",
           css.indexOf(".tv-fill col.tv-gut{width:max(calc(3ch + 24px),44px)}") !== -1, true);
     check("the gutter is counted in the table's floor",
-          G.box.querySelector(".tv-table").style.minWidth, "calc(32ch + 120px)");
+          G.box.querySelector(".tv-table").style.minWidth, "calc(28ch + 154px)");
   }
 
   {
     const K = driver(widthView("short"));
     K.handle.setSort({ column: "priority", ascending: true });
     await painted();
-    check("a sorted column pays for its mark and still not for its header",
-          [chOf(K.box)[1], "Priority".length + 2], [8, 10]);
+    check("changing the sort keeps the initial fitted width",
+          [chOf(K.box)[1], "Priority".length + 2], [4, 10]);
     const th = K.box.querySelectorAll(".tv-table thead th")[1];
     check("the header is two boxes, the word and the mark",
           [th.querySelectorAll(".tv-hd .tv-hn").length,
@@ -1631,7 +1637,7 @@ async function columnWidths() {
            valueType.title],
           [true, ":: Text", "Text — Data.Text.Text"]);
     check("semantic types do not enter column width measurement",
-          chOf(T.box), ["typed row".length]);
+          [chOf(T.box), T.box.querySelector(".tv-table").style.minWidth], [[null], "calc(9ch + 24px)"]);
   }
 
   {
@@ -1670,19 +1676,21 @@ async function columnWidths() {
   {
     const R = driver(widthView("short"));
     check("no declared width is a measurement of the container",
-          declared(R.box).every((w) => w === "" || /^calc\(\d+ch \+ 24px\)$/.test(w)),
-          true);
+          declared(R.box), ["calc(4ch + 41px)", "calc(4ch + 41px)", "", "calc(12ch + 24px)"]);
     check("and the scroller is what a window too narrow for the floor gets",
-          cssText().indexOf(".tv-scroll{overflow:auto;position:relative}") !== -1, true);
+          cssText().indexOf(".tv-scroll{overflow:auto;position:relative;scrollbar-width:none}") !== -1, true);
     R.handle.setRows([{ id: "a", cells: { state: "TODO", priority: "[#A]",
                                           title: "short", tag: ":a:" } }]);
     await painted();
-    check("a row change re-measures", chOf(R.box), [6, 6, null, 3]);
+    check("a row change keeps the initial fit", chOf(R.box), [4, 4, null, 12]);
     R.handle.upsertRow({ id: "b", cells: { state: "WAITING", priority: "[#B]",
                                            title: "short", tag: ":a:" } });
     await painted();
-    check("and an upsert widens what it outgrew, its pill with it",
-          chOf(R.box)[0], "WAITING".length + 2);
+    check("an upsert also keeps the fit", chOf(R.box)[0], 4);
+    R.handle.fitColumns();
+    await painted();
+    check("an explicit refit measures both changed columns",
+          chOf(R.box), ["WAITING".length, 4, null, 1]);
   }
 }
 
@@ -1856,7 +1864,7 @@ async function linkedRows() {
           [U.box.querySelectorAll("a.tv-link").length,
            U.box.querySelectorAll("td.tv-linked").length], [1, 0]);
 
-    const P = driver(LINK_VIEW, { marks: true });
+    const P = driver(LINK_VIEW, { marks: true, markGutter: true });
     const h = P.handle;
     const cellOf = (id) => P.box.querySelectorAll("tbody tr[data-id]")
       .find((tr) => tr.dataset.id === id).children
@@ -1875,20 +1883,14 @@ async function linkedRows() {
   }
 
   {
-    const base = paletteIn(".tv-root{");
+    const base = paletteIn(":where(.tv-root){");
     for (const theme of ["light", "dark"]) {
-      const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
+      const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
       const ink = p.link || base.link;
-      const rows = { page: p.bg, zebra: p.alt,
+      const grounds = { page: p.bg, zebra: p.alt,
                      marked: mixed(p.bg, p.muted, pctOf(p["mark-wash"])),
                      flagged: mixed(p.bg, p.flag || base.flag, pctOf(p["flag-wash"])),
                      cursor: p.sel };
-      const grounds = {};
-      for (const [what, g] of Object.entries(rows)) {
-        grounds[what] = g;
-        grounds[what + " under the band"] = mixed(g, base.col, pctOf(p["col-wash"]));
-      }
-      grounds.crosshair = mixed(rows.cursor, base.col, pctOf(p["cell-wash"]));
       const under = Object.entries(grounds)
         .filter(([, g]) => ratio(ink, g) < 4.5).map(([what]) => what);
       check(`${theme}: the link ink clears 4.5:1 on all ${Object.keys(grounds).length} of them`,
@@ -1896,14 +1898,13 @@ async function linkedRows() {
       check(`${theme}: and it is the accent's own hue, one weight away`,
             [Math.abs(hue(ink) - hue(p.accent)) <= 3, ink === p.accent], [true, false]);
     }
-    const d = paletteIn(':root[data-theme="dark"] .tv-root{');
-    const cross = mixed(d.sel, base.col, pctOf(d["cell-wash"]));
-    check("the accent would not have cleared the crosshair on dark, and the link ink does",
-          [ratio(d.accent, cross) >= 4.5, ratio(d.link, cross) >= 4.5], [false, true]);
+    const d = paletteIn(':where(:root[data-theme="dark"] .tv-root){');
+    check("both accent and link clear the dark cursor ground",
+          [ratio(d.accent, d.sel) >= 4.5, ratio(d.link, d.sel) >= 4.5], [true, true]);
     check("the ink is one value per theme, in all four palette blocks",
-          [base.link, paletteIn(':root[data-theme="light"] .tv-root{').link, d.link,
-           paletteIn("@media (prefers-color-scheme:dark){.tv-root{").link],
-          ["#30739B", "#30739B", "#7CC9F8", "#7CC9F8"]);
+          [base.link, paletteIn(':where(:root[data-theme="light"] .tv-root){').link, d.link,
+           paletteIn("@media (prefers-color-scheme:dark){:where(.tv-root){").link],
+          ["#286388", "#286388", "#7CC9F8", "#7CC9F8"]);
   }
 }
 
@@ -1957,17 +1958,15 @@ async function sortTokens() {
   check("`sortable' still gates it, and a refusal writes no token",
         [P.handle.sortPromote("name"), P.handle.getQuery()],
         [false, "dept:Eng sort:dept:desc->score->name"]);
-  check("DEL takes the chain's last key off, leaving the chip standing",
-        (P.handle.stripLastToken(), P.handle.getQuery()),
-        "dept:Eng sort:dept:desc->score");
-  check("and the order follows it down",
-        P.handle.getVisible().map((r) => r.id), ["bell", "ada"]);
-  check("until the last key goes and the chip goes with it",
-        (P.handle.stripLastToken(), [P.handle.getQuery(), P.sortsOf()]),
-        ["dept:Eng sort:dept:desc", ["Dept▼"]]);
-  check("and then the declared order is back",
-        (P.handle.stripLastToken(), [P.handle.getQuery(), P.sortsOf()]),
-        ["dept:Eng", ["Name▲"]]);
+  check("DEL removes the complete sort chip and keeps the filter",
+        [P.handle.stripLastToken(), P.handle.getQuery(), P.sortsOf()],
+        [true, "dept:Eng", ["Name▲"]]);
+  check("the filtered rows return to their declared order",
+        P.handle.getVisible().map((r) => r.id), ["ada", "bell"]);
+  check("the next DEL removes the filter and restores every row",
+        [P.handle.stripLastToken(), P.handle.getQuery(), P.handle.getVisible().length],
+        [true, "", 4]);
+  check("another DEL reports that the query is empty", P.handle.stripLastToken(), false);
 
   check("a producer's sortBy restates what the query falls back to",
         (P.handle.sortBy("score", false), P.shown(""),
@@ -1987,8 +1986,8 @@ async function sortTokens() {
         [["dot", "gil", "bell", "ada"], ["dot", "gil", "bell", "ada"]]);
   check("and the headers then wear the companion alone", P.sortsOf(), ["Score▲"]);
 
-  check("`sort:' offers the sortable columns, and the empty chain behind them",
-        P.type("sort:"), ["dept", "score", "*none*"]);
+  check("`sort:' offers the current order, sortable columns and empty chain",
+        P.type("sort:"), ["score:desc", "dept", "score", "*none*"]);
   check("a prefix narrows to the column it opens", P.type("sort:sc"), ["score"]);
   check("naming one in full offers the other direction beside it",
         P.type("sort:score"), ["score", "score:desc"]);
@@ -2010,7 +2009,7 @@ async function sortTokens() {
         P.type("sort:score:desc->"), ["dept"]);
   check("and the empty chain is offered at the head alone, taking no companion",
         [P.type("sort:"), P.type("sort:score->non")],
-        [["dept", "score", "*none*"], []]);
+        [["score:desc", "dept", "score", "*none*"], []]);
   P.type("sort:score->de");
   P.box.querySelectorAll(".tv-ac-item")[0].dispatchEvent(new Ev("click"));
   check("accepting past an arrow appends a segment rather than replacing the token",
@@ -2068,9 +2067,9 @@ async function sortTokens() {
   check("`:asc' is canonicalized away, an unspelled direction meaning it",
         (P.shown("sort:score:asc->dept"), P.handle.getQuery()),
         "sort:score->dept");
-  check("a negated one stays as spelled — it is a refusal the reader typed",
+  check("a negated sort chip displays the NOT prefix",
         (P.shown("sort:score -sort:score"), P.chipsOf()),
-        ["sort:score", "-sort:score"]);
+        ["sort:score", "NOTsort:score"]);
   check("a refusal is its own chip beside the folded order",
         (P.shown("sort:score sort:nope sort:dept"),
          [P.chipsOf(), P.handle.getQuery()]),
@@ -2113,7 +2112,7 @@ async function sortTokens() {
     check("and every refusal keeps the ordinary chip",
           (P.shown("-sort:score sort:nope sort:score:sideways sort:score|dept sort:"),
            [P.chipsOf(), orders()]),
-          [["-sort:score", "sort:nope", "sort:score:sideways", "sort:score|dept", "sort:"],
+          [["NOTsort:score", "sort:nope", "sort:score:sideways", "sort:score|dept", "sort:"],
            [false, false, false, false, false]]);
     P.shown("sort:score");
     P.handle.pushCrumb({ label: "sort:score", query: "sort:score" });
@@ -2148,7 +2147,7 @@ async function sortTokens() {
     for (const name of ["light", "dark"]) {
       const theme = /** @type {"light"|"dark"} */ (name);
       const s = washIn(theme, "col", "sort-wash"), f = chipIn(theme);
-      const p = paletteIn(`:root[data-theme="${name}"] .tv-root{`);
+      const p = paletteIn(`:where(:root[data-theme="${name}"] .tv-root){`);
       check(name + ": the chip ink clears the text floor on the sort wash",
             ratio(p.fg, s.wash) >= 4.5, true);
       check(name + ": and so does the hover ink, that being what the chip offers",
@@ -2158,9 +2157,9 @@ async function sortTokens() {
       check(name + ": and not by weight — each sits as far from the page as the other",
             Math.abs(apart(s.ground, s.wash) / apart(f.ground, f.wash) - 1) <= 0.1, true);
     }
-    const at = [".tv-root{", ':root[data-theme="light"] .tv-root{',
-                "@media (prefers-color-scheme:dark){.tv-root{",
-                ':root[data-theme="dark"] .tv-root{']
+    const at = [":where(.tv-root){", ':where(:root[data-theme="light"] .tv-root){',
+                "@media (prefers-color-scheme:dark){:where(.tv-root){",
+                ':where(:root[data-theme="dark"] .tv-root){']
       .map((r) => paletteIn(r)["sort-wash"]);
     check("and it is one value per theme, in all four palette blocks",
           [at.every(Boolean), at[0] === at[1], at[2] === at[3], at[0] !== at[2]],
@@ -2187,7 +2186,7 @@ async function crumbTrail() {
           [C.box.querySelector(".tv-chips").style.display, C.chipsOf()], ["", []]);
 
     C.commit("alpha");
-    check("a committed token joins as a live chip", C.chipsOf(), ["alpha"]);
+    check("a committed token joins as a live chip", C.chipsOf(), ["substring:alpha"]);
     check("crumbs render LEFT of the live chips, in one row",
           C.box.querySelector(".tv-chips").children
             .map((e) => e.classes.has("tv-chip-muted") ? "crumb" : "chip"),
@@ -2196,7 +2195,7 @@ async function crumbTrail() {
     const first = C.box.querySelector(".tv-chip-muted");
     if (first) first.click();
     check("clicking a crumb removes nothing — the crumb stands, and so does the chip",
-          [C.crumbsOf(), C.chipsOf(), h.getQuery()], [["L1", "L2"], ["alpha"], "alpha"]);
+          [C.crumbsOf(), C.chipsOf(), h.getQuery()], [["L1", "L2"], ["substring:alpha"], "alpha"]);
     check("and it carries no index, which is what a live chip is removed by",
           [!!first && first.attrs.has("data-i"),
            C.box.querySelector(".tv-chip[data-i]").attrs.get("data-i")], [false, "0"]);
@@ -2269,7 +2268,7 @@ async function crumbTrail() {
           [h.getMarked(), h.getFlagged(), h.getSelection().id], [["a"], ["b"], "c"]);
     C.commit("alpha");
     check("and so does a filter change, which is the one it exists beside",
-          [C.crumbsOf(), C.chipsOf()], [["L1", "L2"], ["alpha"]]);
+          [C.crumbsOf(), C.chipsOf()], [["L1", "L2"], ["substring:alpha"]]);
     C.reset();
     check("clearing the filter leaves it standing as well", C.crumbsOf(), ["L1", "L2"]);
     check("with the marks and flags still where they were",
@@ -2287,15 +2286,15 @@ async function crumbTrail() {
                            chipLabel: (tok) => alias[tok] || null });
     const h = A.handle;
     A.commit('state:DONE review "two words"');
-    check("a mapped token renders its label", A.chipsOf(), ["done", "reviewed", '"two words"']);
+    check("a mapped token renders its label", A.chipsOf(), ["done", "reviewed", 'substring:"two words"']);
     check("while the query the producer was handed is the tokens as written",
           [h.getQuery(), asked], ['state:DONE review "two words"',
                                   ['state:DONE review "two words"']]);
-    check("null from the formatter leaves the token raw",
-          A.chipsOf()[2], '"two words"');
+    check("null from the formatter keeps the canonical label",
+          A.chipsOf()[2], 'substring:"two words"');
     A.box.querySelectorAll(".tv-chip[data-i]")[1].click();
     check("and an aliased chip takes the token behind it off, its label with it",
-          [A.chipsOf(), h.getQuery()], [["done", '"two words"'], 'state:DONE "two words"']);
+          [A.chipsOf(), h.getQuery()], [["done", 'substring:"two words"'], 'state:DONE "two words"']);
     check("stripLastToken walks the tokens the labels stand for",
           [h.stripLastToken(), h.getQuery()], [true, "state:DONE"]);
     const R = driver(40, { chipLabel: (tok) => alias[tok] || null,
@@ -2305,14 +2304,14 @@ async function crumbTrail() {
 
     const junk = driver(40, { chipLabel: () => "" });
     junk.commit("review");
-    check("an empty string is not a label either", junk.chipsOf(), ["review"]);
+    check("an empty string is not a label either", junk.chipsOf(), ["substring:review"]);
     const wrong = driver(40, { chipLabel: () => /** @type {*} */ (7) });
     wrong.commit("review");
-    check("nor is anything that is not a string", wrong.chipsOf(), ["review"]);
+    check("nor is anything that is not a string", wrong.chipsOf(), ["substring:review"]);
     const none = driver(40);
     none.commit("review");
-    check("and with no formatter the chip is the token, as it always was",
-          none.chipsOf(), ["review"]);
+    check("the default formatter shows the canonical token",
+          none.chipsOf(), ["substring:review"]);
 
     const seen = [];
     const K = driver(MARK_VIEW, { chipLabel: (tok) => (seen.push(tok), "ALIAS") });
@@ -2361,7 +2360,7 @@ async function crumbTrail() {
            /\.tv-pal \.tv-chip:not\(\.tv-chip-muted\):hover[,{]/.test(css),
            /\.tv-chip-muted:hover/.test(css)], [true, true, false]);
     for (const theme of ["light", "dark"]) {
-      const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
+      const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
       check(theme + ": the crumb ink clears the text floor on the page it sits on",
             ratio(p.muted, p.bg) >= 4.5, true);
       const live = chipIn(/** @type {"light"|"dark"} */ (theme));
@@ -2542,12 +2541,12 @@ async function filterQuery() {
   shown("");
 
   check("a bare word suggests the column keys it opens, under the literal",
-        type("sta"), [`"sta"`, "state:"]);
+        type("sta"), ["substring:sta", "state:"]);
   check("the prefix narrows them",
-        type("s").filter((x) => x.endsWith(":")), ["state:", "scheduled:", "sort:"]);
+        type("s").filter((x) => x.endsWith(":")), ["state:", "scheduled:", "substring:", "sort:"]);
   check("no offer names a key only the producer can answer",
         type("f").concat(type("r")).filter((x) => /^(from|ref):/.test(x)), []);
-  check("a word matching no key still offers the literal", type("zzz"), [`"zzz"`]);
+  check("a word matching no key still offers the literal", type("zzz"), ["substring:zzz"]);
   check("an empty box offers nothing", type(""), []);
   check("a quoted token offers nothing", type('"sta'), []);
   check("free text carrying punctuation offers nothing", type(":work"), []);
@@ -2621,7 +2620,7 @@ async function filterQuery() {
   check("a negated token keeps its -", b.value, "-state:");
   type("-sta");
   b.dispatchEvent(new Ev("keydown", { key: "Tab" }));
-  check("and so does the literal, which is a token like any other", b.value, "-sta ");
+  check("and so does the literal, which is a token like any other", b.value, "-substring:sta ");
 
   type("sta");
   b.dispatchEvent(new Ev("keydown", { key: "Escape" }));
@@ -2905,7 +2904,7 @@ async function comparisons() {
   const dates = ["2026-07-31", "2026-08-01", "2026-08-31 09:00", "2026-09-01", "2027-01-01"];
   check("a date column offers its cells, then the DAY WORDS, `*empty*' and the heads",
         D.type("scheduled:"),
-        dates.concat(["today", "tomorrow", "*empty*", ">=", "<=", ">", "<"]));
+        dates.map((d) => d.includes(" ") ? JSON.stringify(d) : d).concat(["today", "tomorrow", "*empty*", ">=", "<=", ">", "<"]));
   check("and every one of those seven is dimmed, being grammar rather than a cell",
         D.box.querySelectorAll(".tv-ac-dim").length, 7);
   check("a text column is untouched by any of it",
@@ -2917,7 +2916,7 @@ async function comparisons() {
         [D.type("scheduled:").indexOf("*today*"), D.type("scheduled:*tod").length],
         [-1, 0]);
   check("a typed head opens the value BEHIND it, and the offers wear it",
-        D.type("scheduled:>=2026-08"), [">=2026-08-01", ">=2026-08-31 09:00"]);
+        D.type("scheduled:>=2026-08"), [">=2026-08-01", '">=2026-08-31 09:00"']);
   check("and drops `*empty*', which no comparison serves",
         D.type("scheduled:>").indexOf("*empty*"), -1);
   check("a head one character in offers the longer one it opens",
@@ -2984,6 +2983,34 @@ async function narrowedDoor() {
   console.log("\n== the narrowed door");
   const WHOLE = `key:value · status:open|closed · -word · "some phrase"`;
   const named = Object.assign(view(40), { views: [{ name: "hot", query: "state:NEXT" }] });
+  const saved = { ...named, views: [{ name: "stateful", query: "state:NEXT" }] };
+  for (const token of ["view:stateful", "view:unknown"]) {
+    const V = driver(saved);
+    check(`${token} keeps every row and stays in the query`,
+          [V.shown(token), V.handle.getQuery()], [saved.rows.length, token]);
+    check(`${token} leaves adjacent row filters active`,
+          V.shown("state:DONE " + token), saved.rows.filter((r) => r.cells.state === "DONE").length);
+    V.handle.destroy();
+  }
+  for (const [prefix, label] of [["state", "view:stateful"], ["view:sta", "stateful"]]) for (const key of ["Tab", "Enter"]) {
+    const asked = [];
+    const V = driver(saved, { palette: true, initialQuery: "state:DONE",
+                              onFilter: (q) => asked.push(q) });
+    V.handle.openFilter();
+    V.b().value = prefix;
+    V.b().dispatchEvent(new Ev("input"));
+    check(`${key} ${prefix} offers the saved view first with its query`,
+          [V.items()[0], V.asideOf(label)], [label, "state:NEXT"]);
+    V.press(key);
+    check(`${key} ${prefix} replaces the standing filter and commits once`,
+          [V.chipsOf(), V.handle.getQuery(), asked],
+          [["view:stateful"], "view:stateful", ["view:stateful"]]);
+    check(`${key} ${prefix} hands the table back with an empty editor`,
+          [V.b().value, V.b().focused, V.box.querySelector(".tv-veil").style.display],
+          ["", false, "none"]);
+    V.handle.destroy();
+  }
+
   const A = driver(named);
   const ab = A.b();
   const type = (q) => {
@@ -3106,7 +3133,7 @@ async function dockedDoor() {
         [root.children.map((e) => e.className),
          dock.querySelectorAll(".tv-veil").length,
          dock.querySelectorAll(".tv-panel").length],
-        [["tv-bar", "tv-chips", "tv-scroll", "tv-hint"], 0, 0]);
+        [["tv-chips", "tv-bar", "tv-scroll", "tv-hint"], 0, 0]);
   check("and the box lives in that bar rather than in a panel",
         [dbx.parentNode.className, dbx.parentNode.parentNode.className],
         ["tv-filter-wrap", "tv-bar"]);
@@ -3114,7 +3141,7 @@ async function dockedDoor() {
         [boxOf([".tv-dock > .tv-chips"])["grid-area"],
          boxOf([".tv-dock > .tv-bar"])["grid-area"],
          boxOf([".tv-dock > .tv-scroll"])["grid-area"],
-         boxOf([".tv-dock.tv-summon"])["grid-template-rows"]],
+         boxOf([".tv-dock", ".tv-dock.tv-summon"])["grid-template-rows"]],
         ["1 / 1", "1 / 2", "2 / 1 / 2 / -1", "auto minmax(0,1fr) auto"]);
   check("the strip keeps the summoned rhythm, and gives its edge to the scroller",
         [boxOf([CHIPS_ROW, ".tv-dock > .tv-chips"])["padding-left"],
@@ -3202,12 +3229,14 @@ async function dockedDoor() {
   const blurs = dbx.blurs || 0;
   dbx.value = "";
   for (let i = 0; i < 3; i++) {
-    dbx.dispatchEvent(new Ev("keydown", { key: "Backspace" }));
+    if (i) dt.openFilter();
     dbx.dispatchEvent(new Ev("keydown", { key: "Backspace", repeat: true }));
+    check("held Backspace leaves the dock open", typing(), true);
+    dbx.dispatchEvent(new Ev("keydown", { key: "Backspace" }));
   }
   check("Backspace does not reach it, however many times it is pressed or held",
         [chipsOf(), typing(), dbx.focused, (dbx.blurs || 0) - blurs],
-        [["state:DONE"], true, true, 0]);
+        [["state:DONE"], false, false, 3]);
   check("and stripLastToken is the consumer's own route to it, as in the palette",
         [dt.stripLastToken(), chipsOf()], [true, []]);
   dt.closeFilter();
@@ -3223,7 +3252,7 @@ async function dockedDoor() {
         [pick.querySelectorAll(".tv-hint").length, pick.querySelectorAll(".tv-veil").length],
         [0, 0]);
   const pickBox = (el) => boxOf([CHIPS_ROW, ".tv-dock > " + el, ".tv-inline > " + el]);
-  check("and its strip, its bar and its window read byte for byte as they did",
+  check("and its dock reserves a third column for the pin",
         [pickBox(".tv-chips")["grid-area"], pickBox(".tv-chips")["padding-top"],
          pickBox(".tv-chips")["padding-left"], pickBox(".tv-chips")["border-bottom"],
          pickBox(".tv-bar")["grid-area"], pickBox(".tv-bar").display,
@@ -3231,10 +3260,10 @@ async function dockedDoor() {
          pickBox(".tv-scroll")["grid-area"], pickBox(".tv-scroll")["border-top"],
          boxOf([".tv-dock"]).display, boxOf([".tv-dock"])["grid-template-columns"],
          boxOf([".tv-dock"])["align-items"], boxOf([".tv-inline"])["border-width"],
-         "grid-template-rows" in boxOf([".tv-dock", ".tv-inline"])],
+         boxOf([".tv-dock", ".tv-inline"])["grid-template-rows"]],
         ["1 / 1", "5px", "8px", "none", "1 / 2", "none", "8px", "0",
          "2 / 1 / 2 / -1", "1px solid var(--tv-border)",
-         "grid", "auto minmax(0,1fr)", "center", "none", false]);
+         "grid", "auto minmax(0,1fr) auto", "center", "none", "auto minmax(0,1fr) auto"]);
   pt.openFilter();
   check("its box is summoned onto that same row", pRoot.classList.contains("tv-typing"), true);
   pb.value = "zzz";
@@ -3342,7 +3371,7 @@ async function cellsChipsPills() {
   check("the row stays selected too", rowOf(id).classes.has("tv-sel"), true);
   check("the band washes that column on every rendered row, and its header",
         [banded(), headAt()], [[2, true, 1, true], 2]);
-  check("the crosshair carries both classes: one td, one background slot, the cell winning",
+  check("the selected cell carries both column and cell classes",
         [cellSel()[0].classes.has("tv-colsel"), cellSel()[0] === rowOf(id).children[2]],
         [true, true]);
   const step = (d) => {
@@ -3428,7 +3457,7 @@ async function cellsChipsPills() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     check("the marks are declared with a crossfade",
           css.indexOf("transition:background-color .08s ease-out") !== -1, true);
     check("and a calm root turns it off", css.indexOf(".tv-calm") !== -1, true);
@@ -3486,43 +3515,35 @@ async function cellsChipsPills() {
 
   {
     const css = cssText();
-    const at = (s) => css.indexOf(s);
-    check("the column's rule is declared before the cell's, which is what wins the crossing",
-          [at(".tv-table tbody td.tv-colsel{") !== -1,
-           at(".tv-table tbody td.tv-colsel{") < at(".tv-table tbody td.tv-cell-sel{")],
-          [true, true]);
-    check("the body band is a translucent film of the one column var",
-          /tbody td\.tv-colsel\{background:color-mix\(in srgb,var\(--tv-col\) var\(--tv-col-wash\),transparent\)\}/
-            .test(css), true);
-    check("and the header's is the same wash mixed into the page, so it stays opaque",
-          /th\.tv-colsel\{background:color-mix\(in srgb,var\(--tv-col\) var\(--tv-col-wash\),var\(--tv-bg\)\)\}/
-            .test(css), true);
-    check("the crossing is one step more of that same colour, on the same slot",
-          /tbody td\.tv-cell-sel\{background:color-mix\(in srgb,var\(--tv-col\) var\(--tv-cell-wash\),transparent\)\}/
-            .test(css), true);
-    const sel = css.replace(/\/\*[\s\S]*?\*\//g, "").split("}")
-      .filter((r) => /\.tv-(sel|colsel|cell-sel)\b/.test((r.split("{")[0] || "")));
-    check("the whole selection is four rules and not one of them draws an edge",
-          [sel.length, sel.some((r) => /border|outline|box-shadow/.test(r))],
-          [4, false]);
-    check("while the flag keeps the one edge the table does draw",
-          /tr\.tv-flagged td\.tv-box\{box-shadow:/.test(css), true);
+    check("the selected column highlights only the header",
+          [css.includes(".tv-table tbody td.tv-colsel{"),
+           css.includes(".tv-table th.tv-colsel{background:color-mix(in srgb,var(--tv-col) var(--tv-col-wash),var(--tv-bg))}")],
+          [false, true]);
+    check("the selected cell keeps the row ground and draws an inset ring",
+          css.includes(".tv-table tbody td.tv-cell-sel{outline:1px solid var(--tv-point);outline-offset:-1px;background:transparent}"), true);
+    check("the flag keeps the first cell edge",
+          css.includes("tr.tv-flagged td:first-child{box-shadow:inset 3px 0 0 var(--tv-flag)}"), true);
 
-    const COL = paletteIn(".tv-root{").col;
+    const edges = css.split("}").filter((rule) => /\.tv-(sel|colsel|cell-sel)\b/.test(rule.split("{")[0])
+      && /border|outline|box-shadow/.test(rule));
+    check("only the selected cell draws a selection edge",
+          edges.map((rule) => rule.split("{")[0]), [".tv-table tbody td.tv-cell-sel"]);
+    const COL = paletteIn(":where(.tv-root){").col;
+    check("the column uses the pale green shared by both themes", COL, "#DDFFDD");
     const gap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
     check("the column identity is one colour, declared once and inherited by both themes",
-          [!!COL, paletteIn(':root[data-theme="dark"] .tv-root{').col,
-           paletteIn(':root[data-theme="light"] .tv-root{').col],
+          [!!COL, paletteIn(':where(:root[data-theme="dark"] .tv-root){').col,
+           paletteIn(':where(:root[data-theme="light"] .tv-root){').col],
           [true, undefined, undefined]);
     check("and its hue is nothing else the table paints",
-          ["#D0E1F9", "#E74C3C", paletteIn(':root[data-theme="light"] .tv-root{').sel,
-           paletteIn(':root[data-theme="light"] .tv-root{').muted,
-           paletteIn(':root[data-theme="dark"] .tv-root{').muted]
+          ["#D0E1F9", "#E74C3C", paletteIn(':where(:root[data-theme="light"] .tv-root){').sel,
+           paletteIn(':where(:root[data-theme="light"] .tv-root){').muted,
+           paletteIn(':where(:root[data-theme="dark"] .tv-root){').muted]
             .every((c) => gap(hue(COL), hue(c)) >= 30), true);
 
     for (const theme of ["light", "dark"]) {
-      const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
-      const base = paletteIn(".tv-root{");
+      const p = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`);
+      const base = paletteIn(":where(.tv-root){");
       const band = washIn(theme, "col", "col-wash");
       const grounds = {
         page: p.bg,
@@ -3530,44 +3551,16 @@ async function cellsChipsPills() {
         marked: mixed(p.bg, p.muted, pctOf(p["mark-wash"])),
         flagged: mixed(p.bg, p.flag || base.flag, pctOf(p["flag-wash"])),
       };
+      grounds.cursor = p.sel;
+      grounds.header = mixed(p.bg, band.colour, band.pct);
       for (const [what, g] of Object.entries(grounds)) {
-        const on = mixed(g, band.colour, band.pct);
-        check(`${theme}: the tag ink clears 4.5:1 in the band over ${what}`,
-              ratio(p.muted, on) >= 4.5, true);
-        check(`${theme}: and body text clears 7:1 there`, ratio(p.fg, on) >= 7, true);
+        check(`${theme}: the tag ink clears 4.5:1 on ${what}`, ratio(p.muted, g) >= 4.5, true);
+        check(`${theme}: body text clears 7:1 on ${what}`, ratio(p.fg, g) >= 7, true);
+        check(`${theme}: the cell ring clears 3:1 on ${what}`, ratio(p.point, g) >= 3, true);
       }
-      const moved = Object.values(grounds).map((g) => apart(mixed(g, band.colour, band.pct), g));
-      const markStep = apart(grounds.marked, p.bg);
-      check(`${theme}: the band shifts every ground it lands on`,
-            Math.min(...moved) > markStep / 5, true);
-      check(`${theme}: and never as far as a mark shifts the page, a locator staying under a state`,
-            Math.max(...moved) < markStep * 0.9, true);
-      for (const what of ["stripe", "marked", "flagged"]) {
-        const inside = apart(mixed(grounds[what], band.colour, band.pct),
-                             mixed(grounds.page, band.colour, band.pct));
-        check(`${theme}: a ${what} row still reads as one under the band`,
-              inside > apart(grounds[what], p.bg) / 2, true);
-      }
-      const cross = mixed(p.sel, band.colour, pctOf(p["cell-wash"]));
-      check(`${theme}: the crossing keeps the tag ink above 4.5:1`,
-            ratio(p.muted, cross) >= 4.5, true);
-      check(`${theme}: and body text above 7:1`, ratio(p.fg, cross) >= 7, true);
-      check(`${theme}: it steps off its row at least as far as the band steps off its grounds`,
-            apart(cross, p.sel) >= Math.min(...moved), true);
-      check(`${theme}: and takes more of the colour than the band does`,
-            pctOf(p["cell-wash"]) > band.pct, true);
+      check(`${theme}: the header wash is visible`, apart(grounds.header, p.bg) > 0, true);
     }
-    const inkAt = (theme, pct) => {
-      const p = paletteIn(`:root[data-theme="${theme}"] .tv-root{`);
-      return ratio(p.muted, mixed(p.sel, paletteIn(".tv-root{").col, pct));
-    };
-    const dpct = pctOf(paletteIn(':root[data-theme="dark"] .tv-root{')["cell-wash"]);
-    const lpct = pctOf(paletteIn(':root[data-theme="light"] .tv-root{')["cell-wash"]);
-    check("dark's crossing is the most the ink allows; one point more would break it",
-          [inkAt("dark", dpct) >= 4.5, inkAt("dark", dpct + 0.01) >= 4.5], [true, false]);
-    check("light has headroom dark does not, and is set by what reads",
-          inkAt("light", lpct + 0.01) >= 4.5, true);
-    check("which is why the two strengths are far apart, as the chip's are",
+    check("the header wash has separate strengths for light and dark",
           washIn("light", "col", "col-wash").pct > washIn("dark", "col", "col-wash").pct * 3,
           true);
   }
@@ -3712,7 +3705,7 @@ async function cellsChipsPills() {
         [composed > 0, composed <= 3], [true, true]);
   b2.dispatchEvent(new Ev("keydown", { key: "Enter" }));
   check("chips and box compose into one query", chipText(),
-        ["state:DONE", "tag:web", "2026"]);
+        ["state:DONE", "tag:web", "substring:2026"]);
 
   const box3 = new El("div");
   const t3 = TableView.mount(box3, view(40));
@@ -3732,8 +3725,8 @@ async function cellsChipsPills() {
   check("and reapplies what is left", t2.getVisible().length, 13);
 
   commit('-priority:A "two words"');
-  check("a chip shows its token verbatim, quotes and negation and all",
-        chipText(), ["tag:web", "-priority:A", '"two words"']);
+  check("a chip shows NOT and the canonical substring spelling",
+        chipText(), ["tag:web", "NOTpriority:A", 'substring:"two words"']);
 
   {
     const F = driver(40);
@@ -3745,11 +3738,11 @@ async function cellsChipsPills() {
     bF.dispatchEvent(new Ev("keydown", { key: "Enter" }));
     await painted();
     check("RET commits the token and returns to the table",
-          [chipsOf(), bF.value, bF.blurs, !!sel()], [["review"], "", 1, true]);
+          [chipsOf(), bF.value, bF.blurs, !!sel()], [["substring:review"], "", 1, true]);
 
     bF.focus();                                    // `/' again
     check("coming back finds an empty box with the chips standing",
-          [chipsOf(), bF.value, bF.focused], [["review"], "", true]);
+          [chipsOf(), bF.value, bF.focused], [["substring:review"], "", true]);
     const after = tF.getVisible().length;
     check("and the filter still applied", [after > 0, after < 40], [true, true]);
 
@@ -3757,7 +3750,7 @@ async function cellsChipsPills() {
     bF.dispatchEvent(new Ev("keydown", { key: "Enter" }));
     await painted();
     check("the second token joins the first, and RET returns again",
-          [chipsOf(), bF.blurs, !!sel()], [["review", "sync"], 2, true]);
+          [chipsOf(), bF.blurs, !!sel()], [["substring:review", "substring:sync"], 2, true]);
     const both = tF.getVisible().length;
 
     const boxW = new El("div");
@@ -3794,7 +3787,7 @@ async function cellsChipsPills() {
           ["h-0", "h-0"]);
     check("the chips survived the re-entry",
           boxR.querySelectorAll(".tv-chip").map((c) => c.text.replace("×", "")),
-          ["tanik", "passport"]);
+          ["substring:tanik", "substring:passport"]);
   }
 
   const asked = [];
@@ -3914,12 +3907,12 @@ async function queryKeys() {
   const guesses = type("rev");
   check("the literal leads where nothing spells the word",
         [guesses[0], guesses.length > 1,
-         box.querySelectorAll(".tv-ac-on").length], [`"rev"`, true, 1]);
+         box.querySelectorAll(".tv-ac-on").length], ["substring:rev", true, 1]);
   check("and where a column completion leads",
         (() => { type("sta"); return box.querySelectorAll(".tv-ac-on").length; })(), 1);
   check("a word no key or value completes still leads with the literal",
         [type("sync")[0], tier(1).length, tier(2).length,
-         box.querySelectorAll(".tv-ac-on").length], [`"sync"`, 0, 0, 1]);
+         box.querySelectorAll(".tv-ac-on").length], ["substring:sync", 0, 0, 1]);
   check("and RET applies it as the free text it is", shown("sync") > 0, true);
 
   reset();
@@ -3944,7 +3937,7 @@ async function queryKeys() {
   reset();
   const keyed = type("sys");
   check("a tag prefix completes through the column, under the literal",
-        keyed.slice(0, 2), [`"sys"`, "tag:system"]);
+        keyed.slice(0, 2), ["substring:sys", "tag:system"]);
   check("with the rows that hold it", countOf("tag:system"), shown("tag:system"));
   check("and it is not dimmed — a value the column has is an exact fact",
         (() => { type("sys");
@@ -4054,7 +4047,7 @@ async function queryKeys() {
       sb.dispatchEvent(new Ev("input"));
       check("a single-valued column offers its distinct cells, unsplit",
             single.querySelectorAll(".tv-ac-label").map((e) => e.text),
-            domain("ada lovelace", "alan turing"));
+            domain('"ada lovelace"', '"alan turing"'));
       check("counted as cells", single.querySelectorAll(".tv-ac-n").map((e) => Number(e.text)),
             [2, 1]);
     }
@@ -4068,7 +4061,7 @@ async function queryKeys() {
       .findIndex((e) => e.classes.has("tv-ac-on"));
     offer("book");
     check("a word that SPELLS a tag leads with the value, ahead of the literal",
-          plain().slice(0, 2), ["tag:book", `"book"`]);
+          plain().slice(0, 2), ["tag:book", "substring:book"]);
     check("and that row is the chosen one", chosen(), 0);
     cb.dispatchEvent(new Ev("keydown", { key: "Enter" }));
     check("so RET commits it with no arrow at all",
@@ -4076,7 +4069,7 @@ async function queryKeys() {
     check("finding the rows the tag holds", ct.getVisible().length, 2);
 
     check("a prefix leads with the literal, the value being only opened",
-          offer("boo").slice(0, 2), [`"boo"`, "tag:book"]);
+          offer("boo").slice(0, 2), ["substring:boo", "tag:book"]);
     check("chosen there too", chosen(), 0);
     cb.dispatchEvent(new Ev("keydown", { key: "ArrowDown" }));
     cb.dispatchEvent(new Ev("keydown", { key: "Enter" }));
@@ -4091,9 +4084,9 @@ async function queryKeys() {
     check("so RET applies it as written",
           [ct.getQuery(), ct.getVisible().length > 0], [`"boo"`, true]);
     check("and a word nothing else completes offers the literal alone",
-          offer("zzz"), [`"zzz"`]);
+          offer("zzz"), ["substring:zzz"]);
     cb.dispatchEvent(new Ev("keydown", { key: "Enter" }));
-    check("so it too applies literally", [ct.getQuery(), ct.getVisible().length], ["zzz", 0]);
+    check("so it too applies literally", [ct.getQuery(), ct.getVisible().length], ["substring:zzz", 0]);
 
     {
       const deep = new El("div");
@@ -4133,21 +4126,21 @@ async function queryKeys() {
       .findIndex((e) => e.classes.has("tv-ac-on"));
     const key = (k) => lb.dispatchEvent(new Ev("keydown", { key: k }));
 
-    check("a prefix nothing spells leads with the text itself, quoted",
-          [offer("rf")[0], L.asideOf(`"rf"`), at()], [`"rf"`, "text search", 0]);
+    check("a prefix nothing spells leads with the substring offer",
+          [offer("rf")[0], L.asideOf("substring:rf"), at()], ["substring:rf", "text search", 0]);
     key("Enter");
-    check("and RET commits it BARE — quotes are the notation, not the token",
-          [lt.getQuery(), lb.value], ["rf", ""]);
+    check("and RET commits the substring token",
+          [lt.getQuery(), lb.value], ["substring:rf", ""]);
     check("finding what a text search finds", lt.getVisible().length, 2);
     L.reset();
     check("a word that SPELLS a key still outranks it",
-          offer("tag").slice(0, 2), ["tag:", `"tag"`]);
+          offer("tag").slice(0, 2), ["tag:", "substring:tag"]);
     check("and so does one that spells a value", offer("article").slice(0, 2),
-          ["tag:article", `"article"`]);
+          ["tag:article", "substring:article"]);
     check("text holding whitespace commits quoted, since bare would break up",
-          offer(`a"b c"`)[0], `"ab c"`);
+          offer(`a"b c"`)[0], `substring:"ab c"`);
     key("Enter");
-    check("and that is what lands", lt.getQuery(), `"ab c"`);
+    check("and that is what lands", lt.getQuery(), `substring:"ab c"`);
 
     L.reset();
     const said = offer("tanik");
@@ -4193,7 +4186,7 @@ async function queryKeys() {
       check("an exact value leads, the literal behind it, the title still there",
             [spelled.slice(0, 2), spelled.indexOf("book the flight") !== -1,
              ex.box.querySelectorAll(".tv-ac-dim").length],
-            [["tag:book", `"book"`], true, 0]);
+            [["tag:book", "substring:book"], true, 0]);
     }
   }
 
@@ -4271,7 +4264,7 @@ async function queryKeys() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     const plain = new El("div");
     TableView.mount(plain, view(20));
     check("by default the bar still leads with the title",
@@ -4290,7 +4283,7 @@ async function queryKeys() {
           ["tv-filter-wrap"]);
     check("the applied parts get a row of their own, under it",
           hero.querySelector(".tv-root").children.map((e) => e.className),
-          ["tv-bar", "tv-chips", "tv-scroll", "tv-hint"]);
+          ["tv-chips", "tv-bar", "tv-scroll", "tv-hint"]);
     check("which is collapsed until something is applied",
           [hero.querySelector(".tv-chips").style.display,
            sortMarks(hero),
@@ -4349,7 +4342,7 @@ async function queryKeys() {
     check("Enter commits and hands over in omnibox too",
           [hero.querySelectorAll(".tv-chip").map((c) => c.text.replace("×", "")),
            hb.value, hb.blurs, !!hero.querySelector(".tv-table tbody tr.tv-sel")],
-          [["review"], "", 1, true]);
+          [["substring:review"], "", 1, true]);
     hb.focus();
     hb.value = "sy";
     hb.dispatchEvent(new Ev("input"));
@@ -4363,24 +4356,24 @@ async function queryKeys() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     for (const [role, hex] of [["--tv-bg", "#FFFFFF"], ["--tv-fg", "#000000"],
                                ["--tv-alt", "#F8F8FF"], ["--tv-border", "#E3E6EA"],
-                               ["--tv-muted", "#667071"], ["--tv-sel", "#F0FFF0"],
+                               ["--tv-muted", "#565F60"], ["--tv-sel", "#FFD600"],
                                ["--tv-accent", "#31769F"], ["--tv-hover", "#FAFAFA"]])
       check(`light ${role} is the theme's`, css.indexOf(role + ":" + hex) !== -1, true);
     check("and the light values are in the data-theme override too",
-          css.indexOf(':root[data-theme="light"] .tv-root{--tv-fg:#000000') !== -1, true);
+          css.indexOf(':where(:root[data-theme="light"] .tv-root){--tv-fg:#000000') !== -1, true);
     for (const [role, hex] of [["--tv-bg", "#000000"], ["--tv-fg", "#FFFFFF"],
                                ["--tv-alt", "#21252B"], ["--tv-border", "#2a2d3d"],
                                ["--tv-muted", "#A4C2EB"], ["--tv-sel", "#373D4F"],
                                ["--tv-accent", "#4CB5F5"], ["--tv-hover", "#1F1F1F"]])
       check(`dark ${role} is the theme's`, css.indexOf(role + ":" + hex) !== -1, true);
     check("and the sheet names where they came from",
-          css.indexOf("danneskjold-theme.el") !== -1, true);
+          document.head.children.map((e) => e.text).join("").indexOf("author's Emacs theme") !== -1, true);
 
-    const light = paletteIn(".tv-root{");
-    const dark = paletteIn("@media (prefers-color-scheme:dark){.tv-root{");
+    const light = paletteIn(":where(.tv-root){");
+    const dark = paletteIn("@media (prefers-color-scheme:dark){:where(.tv-root){");
     check("both palettes were found in the sheet",
           [Object.keys(light).length >= 8, Object.keys(dark).length >= 8], [true, true]);
     check("and they are not the same palette", light.bg === dark.bg, false);
@@ -4399,7 +4392,7 @@ async function queryKeys() {
         check(`${name} ${what} clears ${floor}:1`, ratio(fgc, bgc) >= floor, true);
     }
     check("the adjusted light values kept their hue",
-          [Math.abs(hue("#667071") - hue("#7F8C8D")) <= 3,
+          [Math.abs(hue("#565F60") - hue("#7F8C8D")) <= 3,
            Math.abs(hue("#31769F") - hue("#4CB5F5")) <= 3], [true, true]);
 
     const inkOf = (el) => /--tv-ink:(#[0-9a-f]{6})/i.exec(el.attrs.get("style") || "")[1];
@@ -4517,7 +4510,7 @@ async function queryKeys() {
     const bb = filterOf(back);
     check("a restored query arrives as chips, with the box empty",
           [back.querySelectorAll(".tv-chip").map((c) => c.text.replace("×", "")), bb.value],
-          [["state:DONE", '"two words"'], ""]);
+          [["state:DONE", 'substring:"two words"'], ""]);
     check("getQuery answers it", bt.getQuery(), 'state:DONE "two words"');
     check("and nothing was delivered for it — the rows already match", asked, []);
 
@@ -4543,7 +4536,7 @@ async function queryKeys() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     const P = driver(40, { palette: true });
     const pal = P.box, pt = P.handle, pb = P.b(), chipsOf = P.chipsOf;
     const sortsOf = P.sortsOf;
@@ -4580,7 +4573,7 @@ async function queryKeys() {
     check("RET commits, dissolves and hands the table over",
           [chipsOf(), pb.value, shown(),
            !!pal.querySelector(".tv-table tbody tr.tv-sel")],
-          [["review"], "", false, true]);
+          [["substring:review"], "", false, true]);
     check("and the chip row is the page's only chrome now",
           pal.querySelector(".tv-chips").style.display, "");
 
@@ -4610,19 +4603,21 @@ async function queryKeys() {
     const blurs = pb.blurs || 0;
     const held = pt.getQuery();
     pb.dispatchEvent(new Ev("keydown", { key: "Backspace" }));
-    pb.dispatchEvent(new Ev("keydown", { key: "Backspace" }));
-    check("Backspace does not reach them — they are not what it is editing",
-          [chipsOf().length, shown()], [2, true]);
+    check("Backspace closes the empty box and keeps both chips",
+          [chipsOf().length, shown()], [2, false]);
     for (let i = 0; i < 4; i++) {
+      pt.openFilter();
+      pb.dispatchEvent(new Ev("keydown", { key: "Backspace", repeat: true }));
+      check("a held Backspace cannot dismiss a reopened filter", shown(), true);
       pb.dispatchEvent(new Ev("keydown", { key: "Backspace" }));
       pb.dispatchEvent(new Ev("keydown", { key: "Backspace", repeat: true }));
     }
     check("however many times it is pressed, or held",
           [shown(), pb.focused, chipsOf().length, (pb.blurs || 0) - blurs],
-          [true, true, 2, 0]);
+          [false, false, 2, 5]);
     check("and the applied query is exactly as it was", pt.getQuery(), held);
     check("nor is there a rung left that would take one",
-          chipsOf().length > 0 && shown(), true);
+          chipsOf().length > 0 && !shown(), true);
 
     pb.dispatchEvent(new Ev("keydown", { key: "Escape" }));
     check("Escape leaves from the emptied box", shown(), false);
@@ -4728,8 +4723,8 @@ async function queryKeys() {
     check("both themes resolve a chip colour from the one frost var",
           [L.frost === D.frost, !!FROST, L.ground !== D.ground], [true, true, true]);
     check("the cursor row is a different role and never wears it",
-          [paletteIn(':root[data-theme="light"] .tv-root{').sel !== FROST,
-           paletteIn(':root[data-theme="dark"] .tv-root{').sel !== FROST], [true, true]);
+          [paletteIn(':where(:root[data-theme="light"] .tv-root){').sel !== FROST,
+           paletteIn(':where(:root[data-theme="dark"] .tv-root){').sel !== FROST], [true, true]);
     check("both themes ask for a modest amount of it",
           [L.washPct > 0 && L.washPct <= 0.5, D.washPct > 0 && D.washPct <= 0.25],
           [true, true]);
@@ -4738,9 +4733,9 @@ async function queryKeys() {
     check("the hairline takes more than the ground, in both",
           [L.edgePct > L.washPct, D.edgePct > D.washPct], [true, true]);
     check("light ink clears the text floor on its tint",
-          ratio(paletteIn(':root[data-theme="light"] .tv-root{').fg, L.wash) >= 4.5, true);
+          ratio(paletteIn(':where(:root[data-theme="light"] .tv-root){').fg, L.wash) >= 4.5, true);
     check("dark ink clears it on its own",
-          ratio(paletteIn(':root[data-theme="dark"] .tv-root{').fg, D.wash) >= 4.5, true);
+          ratio(paletteIn(':where(:root[data-theme="dark"] .tv-root){').fg, D.wash) >= 4.5, true);
     check("and both clear the stricter one too, the ink being ordinary text",
           [ratio(L.ground === "#FFFFFF" ? "#000000" : "#FFFFFF", L.wash) >= 7,
            ratio(D.ground === "#000000" ? "#FFFFFF" : "#000000", D.wash) >= 7], [true, true]);
@@ -4756,7 +4751,7 @@ async function queryKeys() {
     const satFrost = sat(FROST);
     check("frost is a pale blue, not a saturated one", satFrost <= 0.25, true);
     for (const theme of ["light", "dark"]) {
-      const accent = paletteIn(`:root[data-theme="${theme}"] .tv-root{`).accent;
+      const accent = paletteIn(`:where(:root[data-theme="${theme}"] .tv-root){`).accent;
       const satAccent = sat(accent);
       check(`${theme}: the chip frost and the link accent are different colours`,
             FROST.toLowerCase() !== accent.toLowerCase(), true);
@@ -4770,7 +4765,7 @@ async function queryKeys() {
     check("initialQuery restores chips in palette mode too",
           [back.querySelectorAll(".tv-chip").map((c) => c.text.replace("×", "")),
            bt.getQuery()],
-          [["state:DONE", "review"], "state:DONE review"]);
+          [["state:DONE", "substring:review"], "state:DONE review"]);
     check("the page shows them without the control being summoned",
           [back.querySelector(".tv-chips").style.display,
            back.querySelector(".tv-veil").style.display], ["", "none"]);
@@ -4783,7 +4778,7 @@ async function queryKeys() {
           [omni.querySelector(".tv-root").children.map((e) => e.className),
            omni.querySelectorAll(".tv-veil").length,
            omni.querySelector(".tv-root").classes.has("tv-pal")],
-          [["tv-bar", "tv-chips", "tv-scroll", "tv-hint"], 0, false]);
+          [["tv-chips", "tv-bar", "tv-scroll", "tv-hint"], 0, false]);
     check("and it is the omnibox, not the palette",
           omni.querySelector(".tv-root").classes.has("tv-omni"), true);
   }
@@ -4798,7 +4793,7 @@ async function queryKeys() {
 
     type("ta");
     check("a prefix leads with the literal, the key behind it",
-          labels().slice(0, 2), [`"ta"`, "tag:"]);
+          labels().slice(0, 2), ["substring:ta", "tag:"]);
 
     type("tag");
     check("a bare word spelling the column key offers it first", labels()[0], "tag:");
@@ -4989,7 +4984,7 @@ async function queryKeys() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     const T = driver(40, { pageSize: 0 });
     const box = T.box, t = T.handle, b = T.b();
     const tagCell = () => box.querySelectorAll(".tv-table tbody tr[data-id]")[0]
@@ -5047,7 +5042,7 @@ async function queryKeys() {
     }
     for (const [theme, ink, grounds] of [
       ["dark", "#A4C2EB", ["#000000", "#21252B", "#373D4F"]],
-      ["light", "#667071", ["#FFFFFF", "#F8F8FF", "#F0FFF0"]]])
+      ["light", "#565F60", ["#FFFFFF", "#F8F8FF", "#FFD600"]]])
       check(`${theme} tag ink clears the floor on every ground it sits on`,
             grounds.every((g) => ratio(ink, g) >= 4.5), true);
     check("the theme's own comment colour would not have, on light",
@@ -5320,7 +5315,7 @@ async function queryKeys() {
   }
 
   {
-    const css = document.head.children.map((e) => e.text).join("");
+    const css = cssText();
     const coarse = (() => {
       const at = css.indexOf("@media (pointer:coarse){");
       let depth = 0;
@@ -5409,7 +5404,7 @@ async function queryKeys() {
       const mbox = new El("div");
       const acts = [];
       const mt = TableView.mount(mbox, view(40), {
-        marks: true, onAction: (command, id2) => acts.push(command + " " + id2),
+        marks: true, markGutter: true, onAction: (command, id2) => acts.push(command + " " + id2),
       });
       mbox.querySelector(".tv-scroll").clientHeight = 600;
       const mrow = mbox.querySelectorAll(".tv-table tbody tr[data-id]")[3];
@@ -5691,10 +5686,10 @@ async function smoke() {
     const narrow = ch();
     const LONG = "a much longer cell than any of these";
     wt.upsertRow({ id: "b", cells: { t: LONG } });
-    check("a longer upserted cell widens its column",
-          [narrow < LONG.length, ch()], [true, LONG.length]);
+    check("a longer upserted cell keeps its fitted width",
+          [narrow < LONG.length, ch(), wt.getRows()[1].cells.t], [true, narrow, LONG]);
     wt.upsertRow({ id: "b", cells: { t: "bb" } });
-    check("and a shorter one does not narrow it back", ch(), LONG.length);
+    check("and a shorter one keeps it too", ch(), narrow);
   }
 
   check("select() finds a visible row", t.select("h-39"), true);
@@ -5769,7 +5764,7 @@ async function smoke() {
     check("the key stops at the input", seenUp, []);
 
     check("the committed token became a chip",
-          keyed.querySelectorAll(".tv-chip").map((c) => c.text), ["system×"]);
+          keyed.querySelectorAll(".tv-chip").map((c) => c.text), ["substring:system×"]);
     check("and left the box empty", kbox.value, "");
 
     const held = kSel().dataset.id;

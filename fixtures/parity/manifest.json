@@ -1,8 +1,8 @@
 {
   "doc": [
     "Conformance vectors for SCHEMA.md, executed by both renderers' suites.",
-    "One manifest, two harnesses: web/perf-driver.js (make web-perf) and",
-    "table-view-test.el (make test). A vector file declares a capability; a",
+    "One manifest, two harnesses: src/js/perf-driver.js (make web-perf) and",
+    "tests/lisp/table-view-test.el (make test). A vector file declares a capability; a",
     "harness runs the capabilities listed for it below and fails on any it does",
     "not implement, so the manifest cannot quietly claim one that is missing.",
     "The split is the honest one: table-view.el has no query grammar, so the",
@@ -15,8 +15,8 @@
     "query-sort": "apply a filter query and read the row ids in the order it leaves them"
   },
   "harnesses": {
-    "web/perf-driver.js": ["sort", "render", "query", "query-sort"],
-    "table-view-test.el": ["sort", "render"]
+    "src/js/perf-driver.js": ["sort", "render", "query", "query-sort"],
+    "tests/lisp/table-view-test.el": ["sort", "render"]
   },
   "vectors": [
     { "file": "sort-resolution.json", "capability": "sort" },

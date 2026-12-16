@@ -50,6 +50,7 @@
  *             badges?: Badge[],
  *             values?: string[],
  *             multi?: boolean,
+ *             detail?: boolean,
  *             editable?: boolean,
  *             secret?: boolean,
  *             checkbox?: { checked: string, unchecked: string, appearance?: "switch" },
@@ -70,6 +71,7 @@
  * @typedef {{ column: string, ascending: boolean, nullsFirst: boolean }} SortKey
  *          A normalized sort key (internal).
  * @typedef {{ id: string, cells?: Record<string, Cell>, linked?: boolean,
+ *             icon?: string,
  *             conflictCount?: number, familyProblems?: string[],
  *             producer?: boolean, under?: string|null,
  *             refused?: string, revision?: TableViewRevision, data?: any,
@@ -83,10 +85,12 @@
  *          editable whatever their column declares.  `refused' DRESSES that row
  *          `tv-refused' and says nothing of its own: what it was refused FOR is
  *          the producer's to say, wherever it says such things.
+ * @typedef {{ name: string, query?: string }} SavedView
  * @typedef {{ title?: string,
  *             columns: Column[],
  *             actions?: Action[],
  *             sort?: Sort | Sort[],
+ *             views?: SavedView[],
  *             rows?: Row[] }} View
  * @typedef {{ op: "insert", index: number, row: Row }
  *        | { op: "delete", index: number }
@@ -113,6 +117,8 @@
      *             onCellKey?: (e: KeyboardEvent, cell: OpenCell) => boolean,
      *             onFilterKey?: (e: KeyboardEvent) => boolean,
  *             omnibox?: boolean,
+ *             persistentFilter?: boolean,
+ *             icons?: boolean,
  *             palette?: boolean,
  *             marks?: boolean,
  *             markGutter?: boolean,
@@ -914,7 +920,8 @@
    */
   const COLUMNS_KEY = "columns";
 
-  const SHAPING_KEYS = [SORT_KEY, COLUMNS_KEY];
+  const VIEW_KEY = "view";
+  const SHAPING_KEYS = [SORT_KEY, COLUMNS_KEY, VIEW_KEY];
 
   /**
    * Whether KEY SHAPES the view rather than NARROWING it.  THE GRAMMAR HAS TWO
@@ -1124,38 +1131,14 @@
     const FROST = "#D0E1F9";
     const FLAG = "#E74C3C";
     const WARN = "#FFA500";
-    const COL = "#FFF3D0";
-    const LINK_LIGHT = "#30739B";
+    const COL = "#DDFFDD";
+    const LINK_LIGHT = "#286388";
     const LINK_DARK = "#7CC9F8";
     const POINT_LIGHT = "#005A8D";
     const POINT_DARK = "#FFC777";
-    const css = `
-/* Both palettes are the author's Emacs theme, mapped role for role from its
-   default faces for dark, its light-* block for light. Three values are
-   lightness-only adjustments where the theme's own colour missed a contrast
-   floor in this context, the hue held: light muted #7F8C8D -> #667071 (3.5:1
-   -> 5.1:1 on white) and light accent #4CB5F5 -> #31769F (2.3:1 -> 5.0:1 on
-   white). --tv-link is that same operation on the accent itself, in both
-   themes and measured against the grounds a ROW can wear rather than against
-   the page (LINK_LIGHT and LINK_DARK above).
-   The selected row takes the theme's own highlight (light-golden #FFD600),
-   which a host may override like any other token -- the cursor row is one
-   role and a consumer draws it in one hue wherever it appears.
-
-   Borders are the exception and stay hairlines: they carry no information, so
-   contrast is not a goal for them and a visible rule only adds noise. Light
-   keeps the quiet #E3E6EA (1.25:1 on white) rather than the theme's #BDC3C7,
-   and dark takes #2a2d3d over the theme's #223959 (1.54:1 against true black
-   against 1.80:1) — the quieter of the two. Every rule is 1px. */
-/* THE PALETTE IS A DEFAULT, at zero specificity (:where), so a host that
-   themes this widget wins with an ordinary rule whatever order the two
-   stylesheets land in -- this one is injected into <head> at mount time, which
-   is after a served page's own. The custom properties ARE the theming API;
-   these are the values a consumer who declares none gets. Everything below
-   this block is layout and keeps its specificity. */
-:where(.tv-root){
+    const lightPalette = `
   --tv-fg:#000000;
-  --tv-muted:#667071;
+  --tv-muted:#565F60;
   --tv-bg:#FFFFFF;
   --tv-alt:#F8F8FF;
   --tv-border:#E3E6EA;
@@ -1164,55 +1147,16 @@
   --tv-point:${POINT_LIGHT};
   --tv-hover:#FAFAFA;
   --tv-link:${LINK_LIGHT};
-  --tv-frost:${FROST};
+  --tv-veil:#00000066;
+  --tv-shadow:#00000033;
   --tv-chip-wash:45%;
   --tv-chip-edge:95%;
   --tv-mark-wash:8%;
-  --tv-flag:${FLAG};
   --tv-flag-wash:8%;
-  --tv-warn:${WARN};
-  --tv-col:${COL};
-  --tv-veil:#00000066;
-  --tv-shadow:#00000033;
   --tv-col-wash:35%;
   --tv-sort-wash:52%;
-  --tv-cols-wash:52%;
-}
-.tv-root{
-  color:var(--tv-fg);
-  background:var(--tv-bg);
-  font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  border:1px solid var(--tv-border);
-  border-radius:8px;
-  overflow:hidden;
-  display:flex;
-  flex-direction:column;
-  max-height:100%;
-}
-@media (prefers-color-scheme:dark){
-  :where(.tv-root){
-    --tv-fg:#FFFFFF;
-    --tv-muted:#A4C2EB;
-    --tv-bg:#000000;
-    --tv-alt:#21252B;
-    --tv-border:#2a2d3d;
-    --tv-accent:#4CB5F5;
-    --tv-sel:#373D4F;
-    --tv-point:${POINT_DARK};
-    --tv-link:${LINK_DARK};
-    --tv-hover:#1F1F1F;
-    --tv-veil:#00000099;
-    --tv-shadow:#00000077;
-    --tv-chip-wash:18%;
-    --tv-chip-edge:34%;
-    --tv-mark-wash:30%;
-    --tv-flag-wash:30%;
-    --tv-col-wash:8%;
-    --tv-sort-wash:18%;
-    --tv-cols-wash:18%;
-  }
-}
-:where(:root[data-theme="dark"] .tv-root){
+  --tv-cols-wash:52%;`;
+    const darkPalette = `
   --tv-fg:#FFFFFF;
   --tv-muted:#A4C2EB;
   --tv-bg:#000000;
@@ -1231,28 +1175,51 @@
   --tv-flag-wash:30%;
   --tv-col-wash:8%;
   --tv-sort-wash:18%;
-  --tv-cols-wash:18%;
+  --tv-cols-wash:18%;`;
+    const css = `
+/* Both palettes are the author's Emacs theme, mapped role for role from its
+   default faces for dark, its light-* block for light. The light muted ink
+   and link keep their hues at a strength that clears 4.5:1 on the gold
+   cursor. The light accent keeps its hue and clears 4.5:1 on white.
+   The selected row takes the theme's own highlight (light-golden #FFD600),
+   which a host may override like any other token -- the cursor row is one
+   role and a consumer draws it in one hue wherever it appears.
+
+   Borders are the exception and stay hairlines: they carry no information, so
+   contrast is not a goal for them and a visible rule only adds noise. Light
+   keeps the quiet #E3E6EA (1.25:1 on white) rather than the theme's #BDC3C7,
+   and dark takes #2a2d3d over the theme's #223959 (1.54:1 against true black
+   against 1.80:1) — the quieter of the two. Every rule is 1px. */
+/* THE PALETTE IS A DEFAULT, at zero specificity (:where), so a host that
+   themes this widget wins with an ordinary rule whatever order the two
+   stylesheets land in -- this one is injected into <head> at mount time, which
+   is after a served page's own. The custom properties ARE the theming API;
+   these are the values a consumer who declares none gets. Everything below
+   this block is layout and keeps its specificity. */
+:where(.tv-root){${lightPalette}
+  --tv-frost:${FROST};
+  --tv-flag:${FLAG};
+  --tv-warn:${WARN};
+  --tv-col:${COL};
 }
-:where(:root[data-theme="light"] .tv-root){
-  --tv-fg:#000000;
-  --tv-muted:#667071;
-  --tv-bg:#FFFFFF;
-  --tv-alt:#F8F8FF;
-  --tv-border:#E3E6EA;
-  --tv-accent:#31769F;
-  --tv-sel:#FFD600;
-  --tv-point:${POINT_LIGHT};
-  --tv-hover:#FAFAFA;
-  --tv-link:${LINK_LIGHT};
-  --tv-veil:#00000066;
-  --tv-shadow:#00000033;
-  --tv-chip-wash:45%;
-  --tv-chip-edge:95%;
-  --tv-mark-wash:8%;
-  --tv-flag-wash:8%;
-  --tv-col-wash:35%;
-  --tv-sort-wash:52%;
-  --tv-cols-wash:52%;
+.tv-root{
+  color:var(--tv-fg);
+  background:var(--tv-bg);
+  font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  border:1px solid var(--tv-border);
+  border-radius:8px;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+  max-height:100%;
+}
+@media (prefers-color-scheme:dark){
+  :where(.tv-root){${darkPalette}
+  }
+}
+:where(:root[data-theme="dark"] .tv-root){${darkPalette}
+}
+:where(:root[data-theme="light"] .tv-root){${lightPalette}
 }
 .tv-bar{
   display:flex;
@@ -1416,20 +1383,9 @@
   background:color-mix(in srgb,var(--tv-frost) var(--tv-chip-wash),transparent);
   border-color:color-mix(in srgb,var(--tv-frost) var(--tv-chip-edge),transparent);
 }
-/* An ORDERING's identity, washed the way the applied filter's is: the column
-   band's own amber, which already means COLUMN everywhere else here — the
-   crosshair, the selected band — and a sort token is about a column. The GROUND
-   carries the whole difference: one silhouette, the same ink, the same × and
-   the same hover, so ordering and narrowing are told apart by hue.
-
-   The two washes are the same WEIGHT, sitting within a step of each other in
-   distance from the page they are drawn on (light 24.7 against frost's 24.9,
-   dark 73.6 against 71.2), so neither chip reads as the louder. Amber is the
-   paler hue (luminance .899 against frost's .741), and the light theme's 52
-   against the chip's 45 is what that costs; over black the two travel alike, so
-   dark asks for the chip's own 18. The edge takes the chip's strength in either
-   theme, a hairline carrying no information. Only a token this renderer ACCEPTS
-   as sort wears it — "ordersRows" is that test. */
+/* Sort chips use the column header's pale green and the same shape, text,
+   and removal control as filter chips. ordersRows limits the wash to
+   tokens the renderer accepts as an order. */
 .tv-pal .tv-chip-sort,.tv-summon .tv-chip-sort{
   background:color-mix(in srgb,var(--tv-col) var(--tv-sort-wash),transparent);
   border-color:color-mix(in srgb,var(--tv-col) var(--tv-chip-edge),transparent);
@@ -1453,6 +1409,10 @@
 .tv-pal .tv-chip-cols,.tv-summon .tv-chip-cols{
   background:color-mix(in srgb,var(--tv-link) var(--tv-cols-wash),transparent);
   border-color:color-mix(in srgb,var(--tv-link) var(--tv-chip-edge),transparent);
+}
+.tv-pal .tv-chip-view,.tv-summon .tv-chip-view{
+  background:color-mix(in srgb,var(--tv-accent) var(--tv-cols-wash),transparent);
+  border-color:color-mix(in srgb,var(--tv-accent) var(--tv-chip-edge),transparent);
 }
 .tv-pal .tv-chip:not(.tv-chip-muted):hover,
 .tv-summon .tv-chip:not(.tv-chip-muted):hover{
@@ -1660,6 +1620,9 @@
 .tv-dock.tv-typing > .tv-bar{
   display:flex;
 }
+.tv-dock.tv-persistent-filter > .tv-bar{
+  display:flex;
+}
 .tv-dock > .tv-scroll{
   grid-area:2 / 1 / 2 / -1;
   border-top:1px solid var(--tv-border);
@@ -1816,6 +1779,12 @@
 .tv-fill col.tv-gut{
   width:calc(3ch + 24px);
 }
+.tv-table.tv-details,.tv-details tbody{display:block;width:100%;}
+.tv-details colgroup,.tv-details thead,.tv-details td.tv-detail:empty{display:none;}
+.tv-table.tv-details tbody tr{display:grid;grid-template-columns:var(--tv-row-tracks);gap:3px 16px;padding:9px 10px;}
+.tv-table.tv-details tbody td{display:block;min-width:0;padding:0;border:0;overflow:hidden;text-overflow:ellipsis;}
+.tv-table.tv-details tbody td.tv-detail{grid-column:var(--tv-detail-start,1) / -1;order:1;white-space:normal;overflow-wrap:anywhere;color:var(--tv-muted);font-size:.8em;line-height:1.45;}
+.tv-table.tv-icons tbody tr::before{content:"";grid-column:var(--tv-icon-column);grid-row:1 / span var(--tv-icon-rows);align-self:center;width:var(--tv-icon-size,36px);height:var(--tv-icon-size,36px);background:var(--tv-row-icon,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Crect x='3' y='3' width='30' height='30' rx='7' fill='%238995a2'/%3E%3Cpath d='M11 11h6v6h-6zm8 0h6v6h-6zm-8 8h6v6h-6zm8 0h6v6h-6z' fill='%23edf0f4'/%3E%3C/svg%3E")) center / contain no-repeat;pointer-events:none;}
 .tv-table th,.tv-table td{
   padding:5px 12px;
   text-align:left;
@@ -1857,20 +1826,16 @@
    a stripe — and it is neither of the washes that already say something, frost
    being the applied filter and --tv-sel the cursor. The cursor's rule follows
    this one, so a row that is both reads as the cursor and keeps its checked
-   box. Faint because the floor binds: the tag ink is --tv-muted too, so each
-   theme washes only as far as that ink stays above 4.5:1 on it (light 4.6,
-   dark 6.3). */
+   box. The tag ink is --tv-muted too, so its contrast on the wash must stay
+   above 4.5:1. */
 .tv-table tbody tr.tv-marked{
   background:color-mix(in srgb,var(--tv-muted) var(--tv-mark-wash),transparent);
 }
 /* A flagged row: the flag red washed over the page's ground, the same one-slot
    rule the mark follows. It sits between them in source order, which IS the
    precedence — cursor over flag over mark over zebra — because all four write
-   the one background slot at the one specificity. Washed as far as the ink
-   allows and no further, which for a colour this dark is not far on white:
-   --tv-muted is the tag ink and the light strength is what keeps it above
-   4.5:1 (4.6 at 8%, and under the floor by 10%). Dark has the room to take
-   30%. The two numbers are measured, not chosen. */
+   the one background slot at the one specificity. Both washes keep
+   --tv-muted above 4.5:1. */
 .tv-table tbody tr.tv-flagged{
   background:color-mix(in srgb,var(--tv-flag) var(--tv-flag-wash),transparent);
 }
@@ -1968,7 +1933,7 @@
    still stamped on every body cell of the column for tests and callers and
    dresses nothing.
 
-   THE HEADER'S WASH IS THE COLUMN LOCATOR off the row: the amber mixed into
+   THE HEADER'S WASH IS THE COLUMN LOCATOR off the row: the pale green mixed into
    the page's ground rather than laid over it, arrived at opaquely because the
    header is sticky and rows scroll under it. Its strength is measured against
    the grounds it can land on, a locator staying quieter than a state.
@@ -2035,7 +2000,7 @@
    what a tag is, a word the row happens to carry. Several of them separate on a
    middot rather than on the colons the cell spells them with; the colons are
    the storage, not the reading. The ink is the muted one the palette already
-   carries (dark #A4C2EB, light #667071), both clear of the text floor.
+   carries, which clears the contrast floor on every row ground.
    THE SIZE IS TAG_EM, written from the const the width arithmetic spends: a
    run is measured and cut in this type, so the sheet and tagsCh cannot
    disagree about how much of a column a tag cell takes. */
@@ -2807,7 +2772,7 @@
     function definitionView(next) {
       const columns = definitionColumns(next.columns);
       const actions = (next.actions || []).map(action => ({command: action.id, label: action.label || action.id, key: action.keys?.[0]}));
-      return {title: next.title, columns, rows: next.source.rows || [], actions, sort: next.sort};
+      return {title: next.title, columns, rows: next.source.rows || [], actions, sort: next.sort, views: next.views};
     }
     function notify() { if (!dead && controller) controller.changed(); }
     const producerTerms = o.onFilter ? o.filterTerms || [] : [];
@@ -3128,6 +3093,7 @@
                                 ["tv-calm", calm], ["tv-omni", omnibox && !palette],
                                 ["tv-pal", palette], ["tv-inline", inline],
                                 ["tv-dock", dock === "strip"],
+                                ["tv-persistent-filter", !!o.persistentFilter],
                                 ["tv-summon", summoned]]);
     container.innerHTML = "";
     container.appendChild(root);
@@ -3252,6 +3218,9 @@
     }
 
     function columns() { return state.view.columns || []; }
+    function savedViews() { return state.view.views || []; }
+    function stackedRows() { return !!o.icons || columns().some(column => column.detail); }
+    function variableRows() { return wrapRows || stackedRows(); }
     function actions() { return state.view.actions || []; }
     function colByKey(k) { return columns().find((c) => c.key === k); }
     /** The columns a sort key may name: every one the view carries, `sortable'
@@ -3752,7 +3721,7 @@
      * in the same breath, which is what makes the switch invisible.
      */
     function goContinuous() {
-      if (remotePaging() || !pageSize || continuous || wrapRows) return;
+      if (remotePaging() || !pageSize || continuous || variableRows()) return;
       const skipped = page * pageSize;
       continuous = true;
       scroll.scrollTop += skipped * geom.row;
@@ -3849,6 +3818,11 @@
      * `title' column keeps the widths as hints under the auto layout.
      */
     function applyWidths() {
+      if (stackedRows()) {
+        table.classList.remove("tv-fill");
+        table.style.minWidth = "";
+        return;
+      }
       const w = colWidths(), at = fillColumn(), fill = at !== -1;
       if (table.classList.contains("tv-fill") !== fill)
         table.classList.toggle("tv-fill", fill);
@@ -3878,6 +3852,19 @@
      */
     function renderHead() {
       if (dead) return;
+      const stacked = stackedRows();
+      table.classList.toggle("tv-details", stacked);
+      table.classList.toggle("tv-icons", !!o.icons);
+      if (stacked) {
+        const detailCount = columns().filter(column => column.detail).length;
+        const main = columns().length - detailCount;
+        const tracks = [...Array(chrome).fill("auto"), ...(o.icons ? ["var(--tv-icon-size,36px)"] : []),
+                        "minmax(0,1fr)", ...Array(Math.max(0, main - 1)).fill("auto")];
+        table.style.setProperty("--tv-row-tracks", tracks.join(" "));
+        table.style.setProperty("--tv-detail-start", String(o.icons ? chrome + 2 : 1));
+        table.style.setProperty("--tv-icon-column", String(chrome + 1));
+        table.style.setProperty("--tv-icon-rows", String(1 + detailCount));
+      }
       const heldHeader = cellEdit?.kind === "header" ? cellEdit : null;
       const focusedHeader = !!heldHeader && heldHeader.input.contains(document.activeElement);
       if (heldHeader) heldHeader.input.remove();
@@ -4018,7 +4005,8 @@
      */
     function cellClasses(r, c, linkedAt, multi) {
       const col = columns()[c], inCol = c === state.selCol;
-      return [["tv-right", !!col && col.align === "right"],
+      return [["tv-detail", !!col && !!col.detail],
+              ["tv-right", !!col && col.align === "right"],
               ["tv-colsel", inCol],
               ["tv-cell-sel", inCol && r.id === state.selected],
               // the multi-valued cell NAMES ITSELF, which is the whole of what a
@@ -4095,7 +4083,9 @@
         const content = tone ? `<span class="tv-pill tv-tone" data-tone="${esc(tone)}">${value}</span>` : value;
         tds += `<td class="${classAttr(cellClasses(r, c, linkedAt, multi))}">${content}</td>`;
       }
-      return `<tr class="${classAttr(rowClasses(r, i))}" data-id="${esc(r.id)}">${tds}</tr>`;
+      const icon = o.icons && typeof r.icon === "string" && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(r.icon)
+        ? ` style="--tv-row-icon:url('${r.icon}')"` : "";
+      return `<tr class="${classAttr(rowClasses(r, i))}" data-id="${esc(r.id)}"${icon}>${tds}</tr>`;
     }
 
     /** A spacer row H pixels tall, standing in for the rows outside the window. */
@@ -4120,8 +4110,9 @@
       const port = scroll.clientHeight || rowH * 20;   // before layout: a screenful
       // overscan covers the rounding and the band the sticky header hides.
       const top = Math.max(0, (scroll.scrollTop || 0) - geom.head);
-      const first = wrapRows ? 0 : Math.max(0, Math.floor(top / rowH) - OVERSCAN);
-      const last = wrapRows ? total : Math.min(total, first + Math.ceil(port / rowH) + OVERSCAN * 2);
+      const variable = variableRows();
+      const first = variable ? 0 : Math.max(0, Math.floor(top / rowH) - OVERSCAN);
+      const last = variable ? total : Math.min(total, first + Math.ceil(port / rowH) + OVERSCAN * 2);
       if (!force && first === win.first && last === win.last) return;
       win.first = first;
       win.last = last;
@@ -4195,7 +4186,7 @@
 
     /** Re-read the row and header heights the spacers are sized from. */
     function measure() {
-      if (wrapRows) return;
+      if (variableRows()) return;
       const tr = /** @type {HTMLElement|null} */ (tbody.querySelector("tr[data-id]"));
       if (!tr || typeof tr.getBoundingClientRect !== "function") return;
       const head = thead.getBoundingClientRect().height;
@@ -4555,7 +4546,10 @@
           const was = scroll.scrollTop;
           scroll.scrollTop = was + step * EASE;
           // a refused step is an arrival: scrollTop snaps to a device pixel past scrollHeight's fractional end, so ending only on arrival loops forever.
-          if (scroll.scrollTop === was) easing = false;
+          if (scroll.scrollTop === was) {
+            if (stackedRows()) scroll.scrollTop = easeAt;
+            easing = false;
+          }
         }
         wantWindow = true;
       }
@@ -4575,9 +4569,10 @@
      * viewport's height.
      */
     function aimed(port) {
-      const element = wrapRows ? tbody.querySelectorAll("tr[data-id]")[aim.row] : null;
+      const element = variableRows() ? tbody.children[aim.row] : null;
       const bounds = element?.getBoundingClientRect();
-      const top = bounds ? bounds.top - scroll.getBoundingClientRect().top + scroll.scrollTop : geom.head + aim.row * geom.row;
+      const top = bounds ? bounds.top - scroll.getBoundingClientRect().top + scroll.scrollTop - (scroll.clientTop || 0)
+                         : geom.head + aim.row * geom.row;
       const foot = top + (bounds ? bounds.height : geom.row);
       let to = aim.from;
       if (aim.down) { if (foot - aim.from > port * 2 / 3) to = foot - port * 2 / 3; }
@@ -4774,7 +4769,7 @@
         return moved;
       }
       if (!pageSize || continuous) return false;         // the true end of the set
-      if (wrapRows) return turnTo(page + dir, dir > 0 ? "first" : "last");
+      if (variableRows()) return turnTo(page + dir, dir > 0 ? "first" : "last");
       goContinuous();
       rows = paged();
       const here = rows.findIndex((r) => r.id === state.selected);
@@ -5460,15 +5455,18 @@
       return t.value.split(",").some((n) => n !== "");
     }
 
-    /**
-     * The dress a chip wears for the shaping token it states: the sort hue,
-     * the columns hue, or none.
-     * @param {string} tok  @returns {string}
-     */
+    /** @param {string} tok @returns {boolean} */
+    function namesView(tok) {
+      const t = asToken(tok);
+      return !!t && t.key === VIEW_KEY && !t.negated && !t.added
+        && savedViews().some(view => view.name.toLowerCase() === t.value.toLowerCase());
+    }
+
+    /** @param {string} tok @returns {string} */
     const chipClassOf = (tok) =>
       (asToken(tok)?.negated ? " tv-chip-negated" : "")
       + (ordersRows(tok) ? " tv-chip-sort"
-        : showsColumns(tok) ? " tv-chip-cols" : "");
+        : showsColumns(tok) ? " tv-chip-cols" : namesView(tok) ? " tv-chip-view" : "");
 
     /**
      * The ONE token spelling the order query Q names, in canonical arrow form.
@@ -5713,11 +5711,9 @@
     const TITLE_MIN = 2;        // ... and only past this much typing
     const DOMAIN_MAX = 200;     // distinct values kept before the prefix narrows them
 
-    /**
-     * @type {{stage: string, tok: Token,
-     *         items: {text: string, count: number, full: boolean, dim: boolean,
-     *                  show?: string, aside?: string}[]}|null}
-     */
+    /** @typedef {{text: string, count: number, full: boolean, dim: boolean,
+     *              show?: string, aside?: string, viewToken?: string}} Suggestion */
+    /** @type {{stage: string, tok: Token, items: Suggestion[]}|null} */
     let ac = null;
     let acAt = 0;
 
@@ -5800,6 +5796,8 @@
           return { stage: "columns", tok: t, col: null,
                    prefix: comma === -1 ? v : v.slice(comma + 1) };
         }
+        if (t.key === VIEW_KEY)
+          return { stage: "view", tok: t, col: null, prefix: t.value.toLowerCase() };
         const col = colByKey(t.key);
         if (!col) return null;
         // A DATE COLUMN'S VALUE IS A STAGE OF ITS OWN: what stands there is a
@@ -5843,12 +5841,23 @@
      * WHOLE OF THAT ANSWER and no stage adds finality behind it (`acceptAc').
      * Row one is what Enter takes (`openAc'): WHAT THE WORD SPELLS IN FULL
      * LEADS WHAT IT MERELY OPENS, at either stage.
-     * @returns {{text: string, count: number, full: boolean, dim: boolean,
-     *             show?: string, aside?: string}[]}
+     * @returns {Suggestion[]}
      */
     function suggestFor(st) {
       const p = st.prefix.toLowerCase();
+      const viewStage = st.stage === "view";
+      /** @type {Suggestion[]} */
       const out = [];
+      if ((viewStage || st.stage === "key") && !narrowing && !st.tok.negated && !st.tok.added) {
+        for (const {name, query} of savedViews()) {
+          if (!name || !name.toLowerCase().startsWith(p)) continue;
+          const viewToken = VIEW_KEY + ":" + fieldValue(name);
+          out.push({ text: viewStage ? name : viewToken, viewToken,
+                     count: -1, full: true, dim: false, aside: query });
+          if (out.length === AC_MAX) return out;
+        }
+      }
+      if (viewStage) return out;
       if (st.stage === "sort") {
         const at = p.indexOf(":");
         const wantCol = at === -1 ? p : p.slice(0, at);
@@ -5890,7 +5899,8 @@
         return out.slice(0, AC_MAX);
       }
       if (!st.col) {
-        const terms = producerTerms.filter(term => term.toLowerCase().startsWith(p)).slice(0, AC_MAX);
+        const viewsOffered = out.length > 0;
+        const terms = producerTerms.filter(term => term.toLowerCase().startsWith(p)).slice(0, AC_MAX - out.length);
         for (const term of terms)
           out.push({text: term, count: -1, full: true, dim: false, aside: "filter"});
         const hits = [];
@@ -5940,7 +5950,7 @@
                        count: -1, full: true, dim: false });
           }
         }
-        const spelled = terms.length > 0 || exact || keys.some((k) => k.toLowerCase() === p);
+        const spelled = viewsOffered || terms.length > 0 || exact || keys.some((k) => k.toLowerCase() === p);
         out.splice(spelled ? 1 : 0, 0, literalOffer(st.prefix));
         if (out.length > AC_MAX) out.pop();
         return out;
@@ -6130,10 +6140,20 @@
      * THE SIGN SURVIVES THE COMPLETION at every stage: a key head spells it
      * (`signMark'), and every other stage slices from `start', which sits at the
      * sign — so `+sta' completes to `+state:' and `+state:DO' to `+state:DONE'.
+     * @param {Suggestion} item
      */
     function acceptAc(item) {
       if (!ac) return;
-      const stage = ac.stage;
+      if (item.viewToken) {
+        if (debounce) { clearTimeout(debounce); debounce = 0; }
+        chips = [item.viewToken];
+        input.value = "";
+        renderNegation();
+        renderChips();
+        handOver();
+        deliver();
+        return;
+      }
       const v = input.value, t = ac.tok;
       const bar = v.lastIndexOf(ALT, t.end - 1);
       const arrow = ac.stage === "sort" ? v.lastIndexOf(SORT_ARROW, t.end - 1) : -1;
@@ -6208,7 +6228,7 @@
           const taken = ac.items[acAt];
           const finished = taken.full;
           acceptAc(taken);
-          if (e.key === "Tab" || !finished) return;
+          if (taken.viewToken || e.key === "Tab" || !finished) return;
           closeAc();
         }
       }
@@ -6436,6 +6456,8 @@
       sourceTotal = null;
       marks = !!next.marks; flags = !!next.flaggedAction;
       wrapRows = !!next.layout?.wrapRows;
+      o.icons = restoreOptions?.icons ?? next.presentation?.icons;
+      root.classList.toggle("tv-persistent-filter", !!(restoreOptions?.persistentFilter ?? next.presentation?.persistentFilter));
       if (next.source.kind === "remote") o.onFilter = () => readSource();
       else delete o.onFilter;
       api.setView(definitionView(next));
@@ -6453,7 +6475,7 @@
         const old = columns();
         const geometryChanged = old.length !== frame.columns.length || frame.columns.some((column, index) => {
           const was = old[index];
-          return !was || ["key", "header", "type", "align", "sortable", "multi", "minWidthCh", "widthPx"].some(field => was[field] !== column[field]);
+          return !was || ["key", "header", "type", "align", "sortable", "multi", "detail", "minWidthCh", "widthPx"].some(field => was[field] !== column[field]);
         });
         state.view.columns = definitionColumns(frame.columns);
         if (editor) editor.col = columns().findIndex(column => column.key === key);

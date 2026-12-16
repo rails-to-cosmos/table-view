@@ -50,7 +50,17 @@ Requires Emacs *28.1+*.
 :CUSTOM_ID: package-vc-install-emacs-29
 :END:
 #+begin_src elisp
-(package-vc-install "https://github.com/rails-to-cosmos/table-view")
+(package-vc-install
+ '(table-view :url "https://github.com/rails-to-cosmos/table-view"
+   :lisp-dir "src/lisp/table-view"))
+#+end_src
+
+To add the accelerator, install the core first, then evaluate
+
+#+begin_src elisp
+(package-vc-install
+ '(table-view-native :url "https://github.com/rails-to-cosmos/table-view"
+   :lisp-dir "src/lisp/table-view-native"))
 #+end_src
 
 ** =use-package= with =:vc= (Emacs 30+)
@@ -59,7 +69,8 @@ Requires Emacs *28.1+*.
 :END:
 #+begin_src elisp
 (use-package table-view
-  :vc (:url "https://github.com/rails-to-cosmos/table-view" :rev :newest))
+  :vc (:url "https://github.com/rails-to-cosmos/table-view"
+       :lisp-dir "src/lisp/table-view" :rev :newest))
 #+end_src
 
 ** straight.el
@@ -68,7 +79,8 @@ Requires Emacs *28.1+*.
 :END:
 #+begin_src elisp
 (straight-use-package
- '(table-view :host github :repo "rails-to-cosmos/table-view"))
+ '(table-view :host github :repo "rails-to-cosmos/table-view"
+   :files ("src/lisp/table-view/table-view.el")))
 #+end_src
 
 ** Manual
@@ -80,9 +92,13 @@ git clone https://github.com/rails-to-cosmos/table-view
 #+end_src
 
 #+begin_src elisp
-(add-to-list 'load-path "/path/to/table-view")
+(add-to-list 'load-path "/path/to/table-view/src/lisp/table-view")
 (require 'table-view)
 #+end_src
+
+For native acceleration, also add =src/lisp/table-view-native= to
+=load-path= and load =table-view-native=. Keep the [[file:system-design/2026-12-16-source-layout-system-design.org][checkout layout]]
+intact so the bridge can find the Rust crate.
 
 * Quick start
 :PROPERTIES:
@@ -322,9 +338,9 @@ target string) to customise what a followed link does, or set
 :PROPERTIES:
 :CUSTOM_ID: browser-renderer
 :END:
-[[file:../web/table-view.js][=web/table-view.js=]] renders the same contract
+[[file:../src/js/table-view.js][=src/js/table-view.js=]] renders the same contract
 ([[file:../SCHEMA.md][=SCHEMA.md=]]) in a browser: one dependency-free file, no build
-step. [[file:../web/demo.html][=web/demo.html=]] runs it by double-clicking.
+step. [[file:../src/js/demo.html][=src/js/demo.html=]] runs it by double-clicking.
 
 #+begin_src js
 const tv = TableView.mount(document.querySelector("#app"), view, {
@@ -334,10 +350,9 @@ const tv = TableView.mount(document.querySelector("#app"), view, {
 });
 #+end_src
 
-*The handle =mount= returns is this renderer's own surface*, versioned with
-the package and documented here --- SCHEMA.md governs what a /producer/ sends,
-not what an embedding page may call. Two statics come with it, and they are the
-grammar the renderer itself uses rather than conveniences bolted on:
+The package versions the handle returned by =mount=. The [[file:../SCHEMA.md][schema]]
+defines producer data. These static methods expose the renderer's
+query, display and comparison rules.
 
 #+begin_src js
 TableView.parseQuery(q, keys)   // the filter micro-syntax, tokenized
@@ -345,8 +360,11 @@ TableView.displayText(cell)     // a cell rendered the way the table writes it
 TableView.comparator(column)    // the column's sort function, SCHEMA's rules
 #+end_src
 
-A consumer sorting or filtering its own copy of the rows gets the same answers
-the table shows by calling these, instead of reimplementing the precedence.
+A producer can supply =views= with names and optional query previews.
+Choosing a saved view replaces the query with =view:NAME= and delivers it
+once. The producer resolves the name. A typed view token leaves the local
+row set unchanged, including when the name is unknown. Use
+=persistentFilter: true= to keep a docked input visible after blur.
 
 With =onFilter= the renderer stops narrowing locally: the debounced filter box
 hands the query to the producer, and whatever =setRows= delivers is what shows.
@@ -372,7 +390,7 @@ hands the query to the producer, and whatever =setRows= delivers is what shows.
 | =closeFilter()=                   | dismiss it and give the keyboard back to the table                                                                                                                                                                                                  |
 | =filtering()=                     | is the filter box holding the keyboard? --- what a consumer binding keys over the whole document asks before claiming one                                                                                                                           |
 | =destroy()=                       | let the mount go: releases the theme watchers --- one on =document.documentElement=, one on a =matchMedia= list --- registered outside the container and outliving your emptying it                                                                 |
-| =stripLastToken()=                | drop the typed text, else the last chip --- a sort chain gives up its last key per press --- and reapply; false if nothing was left. Under =inline= this is the ONLY route to a chip from the keyboard, the box's own Backspace stopping at the box |
+| =stripLastToken()=                | Clear typed text first, otherwise remove the last whole chip and reapply. Return false for an empty query. In =inline= mode this is the only keyboard route to chip removal. |
 | =sortBy(col, asc?)=               | sort on that column key, ascending unless =asc= is =false=, replacing the chain; false if no column carries the key                                                                                                                                 |
 | =sortPromote(col)=                | =^=: put that column at the *head* of the sort chain ascending, flipping it where it already leads, and write the chain into the query as one =sort:a->b= token; false if it is not =sortable=                                                      |
 | =getSort()= / =setSort(chain)=    | read the chain in force, highest priority first; replace it (an empty one clears the sort)                                                                                                                                                          |
@@ -420,76 +438,44 @@ direction and, past one key, its place in the chain (=Headline ▲¹=), the lead
 key in full ink and the tie-breakers muted --- and the hint line spells it in
 words.
 
-*Promotion writes the query.* The new chain goes into the applied filter query
-as ONE arrow-chained =sort:= token (=sort:state->deadline:desc= --- SCHEMA.md,
-Filter query), which is delivered like any other query change. So the order is
-one of the query's own terms: it shows as a chip, =stripLastToken()= takes a key
-off it, a consumer that writes the query into a URL has written the order too,
-and a producer filtering server-side is told what order to answer in. Nothing
-keeps a second copy of it.
+*Sort promotion.* A header click or =sortPromote= requires a sortable
+column. Promotion starts with the active chain, including declared keys.
+It writes the result into the query as one chip, for example
+=sort:state->deadline:desc=. This also records the order in a saved query
+or URL and sends it to a producer that filters remotely.
 
-*One order, one chip.* Every sort token of an applied query folds into that
-same canonical form at the chip door, so typing =sort:title sort:priority= leaves
-one chip reading =sort:title->priority= and the arrow is what the URL carries.
-Folding is safe for the reason repeating is --- a repeated sort key is the position
-it already holds --- and first-wins dedup spans the segments and the token
-boundaries alike. A token the renderer reads no order from is left alone as its
-own chip: it is the reader's text, and the producer's chance to say what is wrong
-with it. Since the chip IS the chain, =stripLastToken()= gives up its last
-tie-breaker per press and takes the chip off with the last key.
+The renderer combines valid sort tokens in order, keeping the first
+occurrence of each key. For example, =sort:title sort:priority= becomes
+=sort:title->priority=. A token with no usable key keeps its own chip so
+the producer can report the error. Removing the sort chip removes the
+entire chain and restores the declared order.
 
-What a promotion composes onto is the chain *in force*, declared keys and all,
-so only the promoted key ever moves --- the first press is where a declared chain
-becomes tokens, spelled in full because that is what the rows are in.
-
-=sortBy= is the producer's door and is unchanged: it /states/ an order,
-replacing the chain, ignoring =sortable= and touching no query --- it restates
-what a query naming no sort key falls back to. =sortPromote= is the reader's and
-is gated by =sortable=, exactly as a header click is. =setSort([])= is the clear.
+=sortBy= replaces the producer's fallback order regardless of =sortable=
+and leaves the query intact. Use =setSort([])= to clear the order.
 
 ** Column widths
 :PROPERTIES:
 :CUSTOM_ID: column-widths
 :END:
-*The =title= column fills; every other column is exactly its own content.*
-A view carrying a column keyed =title= --- the same convention =linked= reads ---
-is laid out =table-layout:fixed=, every other column declares a width, and the
-title declares none, so it takes every pixel the others leave.
+In an ordinary view the =title= column takes the remaining space.
+Definitions can name the fill column through =layout.fillColumn=. Without
+a fill column the browser uses automatic layout and counts header widths.
 
-What the others are worth is decided by *the cells*; a header never widens a
-column. A column is as wide as its own widest cell, plus a badge's pill and, where the
-column is in the sort chain, its mark. A header longer than that ellipsizes
-into it rather than pushing the column open --- which is what makes a column of
-=[#A]= badges read as tight as its badges rather than as wide as the word
-/Priority/. What the ellipsis eats is the *word*: a header is two boxes, the
-word flexing and the mark declining to, so a squeezed header still says which
-way it is sorted and where it sits in the chain. A column holding no cell at
-all has no content measure, so there the header is the only measure there is.
+The first nonempty render fits the columns. Row changes, including
+=setRows= and =upsertRow=, keep those widths. A new view, a resize or a
+changed local filter triggers another fit. After replacing a server-side
+result set, call =fitColumns()= to measure it again.
 
-A sized column is *capped at 40 characters* and ellipsizes past it, which
-bounds the pathological cell --- a long tag run --- that would otherwise eat the
-title's share. The number is measured: across a 12,674-headline Org corpus the
-widest non-title cell is exactly 40 characters, so the cap is the tightest
-ceiling that clips nothing in it. The cap cannot reach the title, which has no
-width to cap.
+With a fill column, other columns normally use their widest displayed
+cell, including declared badge choices. An empty column uses its header.
+A long header truncates before its sort indicator. The default cap is
+40 characters. The table reserves up to 40 characters for the fill column
+and scrolls horizontally when the available space is too narrow.
+=widthPx= specifies a fixed width and =minWidthCh= sets a minimum for
+measured columns. See [[file:web-renderer.org::*Column geometry & fill policy][column geometry]] for padding, tags and rounding.
 
-The multi-valued column is measured on *what it draws* --- the middots its
-values read apart on, taken in the smaller type a tag is set in --- so a run is
-paid for as it reads rather than as it is stored. 40 characters of column hold
-43 of tag, and a run the column was measured for is always drawn entire.
-
-The leading gutter is the same rule at its narrowest: =[X]= is three
-characters and 24px is the cell padding, and it is nothing over that.
-
-The table keeps a *=min-width=* of the sized columns plus a 40-character
-floor for the title (or the title's own content, where that is narrower). That
-is where a window too narrow for them starts scrolling sideways instead of
-crushing the title. Nothing measures the container --- every number is characters
-and the one padding constant --- so a resize is the browser's arithmetic to redo
-and there is no observer to keep in step with it.
-
-A view with *no =title= column* has nothing to fill with: it keeps the auto
-layout, widths as hints, and headers paid for in the width, exactly as before.
+For variable-height rows, use [[file:web-renderer.org::*Wrapped row details][wrapped details]] and optional
+[[file:web-renderer.org::*Application icons][application icons]].
 
 ** Theme and layering
 :PROPERTIES:
@@ -673,28 +659,14 @@ When the row under the selection goes --- filtered away, deleted, paged past ---
 the selection keeps its *place* rather than its id, staying at that visual
 index (clamped), so movement carries on from where the eye is.
 
-*Selection* is a row and, optionally, one cell of it. =select(id, 2)= washes
-the third column --- =.tv-colsel= on every rendered cell of it and on its header ---
-and stamps =.tv-cell-sel= where that band crosses the cursor row, which is the
-crosshair; =select(id)= selects the whole row with no band anywhere, which is
-what it always did. =getSelection()= reports ={id, col}= --- read it, add a step,
-hand it back to =select= --- which is how a consumer binds cell movement to keys,
-and a column index outside the table is *no column*, so that loop walks off
-either end into the whole-row selection instead of stalling on the edge. Every
-mark is re-derived on every render, so they survive a scroll, an upsert and a
-=setRows= that still carries the id.
+*Selection.* Call =select(id)= for a row or =select(id, 2)= for its third
+cell. An out-of-range index selects the whole row. =getSelection()=
+returns ={id, col}= with =col= set to =null= for a whole row.
 
-The whole selection is grounds: no outline, border or shadow on any of the
-three. The bands wash =--tv-col=, a pale amber that is the one hue nothing else
-on the table uses --- the sort chip in the strip above borrows it deliberately,
-being about a column too --- and light enough that laying it over a marked or
-flagged row shifts the hue without spending the contrast the tag ink needs.
-They sit on the cells, where the table paints them above the rows, so the
-stripe, a mark, a flag and the cursor all still read through the column they
-cross; the crossing takes one step more of the same wash, on the same
-background slot, the cell's rule following the column's. Each strength is the
-most the ink allows on the grounds it lands on, which is why the two themes are
-far apart.
+The renderer highlights the selected column's header and outlines the
+selected cell. Body cells keep their row colours and expose =.tv-colsel=
+for consumers. The selected cell also carries =.tv-cell-sel=. Scrolling,
+upserts and =setRows= preserve the selection while its ID remains present.
 
 *Actions have no buttons.* They render on the hint line as =KEY label= pairs,
 the way =table-view.el= prints its legend: the keys are the interface, and a
@@ -717,16 +689,10 @@ draw still finds its row. Each cell of that column carries *=tv-multi=*, the
 one hook a consumer needs to reach it --- a click there is the consumer's to
 read, and the renderer's own click has already selected the row under it.
 
-*A link reads as a link, wherever one is drawn.* A cell holding Org markup
-draws each =[[target][desc]]= as an anchor, and a row sent with =linked: true=
-draws its whole =title= cell the same way --- =--tv-link= and an underline, one
-declaration for both, so a title that is part markup and part plain words is one
-colour rather than two. The ink is the accent's own blue at a lightness that
-clears 4.5:1 on every ground a cell can wear: the zebra, a mark, a flag, the
-cursor, the column band over each of those, and the crosshair --- a harder floor
-than the page, which is why it is a palette value rather than the accent. Ink
-and decoration and no ground, so it survives every row state at once; a view
-with no =title= column carries no row mark.
+*Links.* Org markup such as =[[target][desc]]= renders an underlined
+anchor. With =linked: true= the renderer applies the same =--tv-link=
+colour and underline to the entire title cell. Without a title column,
+the row-level flag has no effect.
 
 ** The filter box
 :PROPERTIES:
@@ -949,7 +915,7 @@ ladder then ends one step further out:
 | *RET*                       | commit the token, dissolve, hand the table over                           |
 | *RET* on an empty box       | dissolve and hand over                                                    |
 | *Escape*                    | close the list → drop the typed text → dissolve                           |
-| *Backspace* on an empty box | nothing --- the chips are on the page behind, not in the box being edited |
+| *Backspace* on an empty box | close the box and keep the chips. Held Backspace leaves the box open |
 | click on the backdrop       | as Escape                                                                 |
 
 The palette also *filters on commit alone*: typing moves the suggestion list
@@ -965,15 +931,9 @@ thing. Swapping it is a one-line edit: =FROST= in =injectStyle=, which every
 palette mixes from. The reasoning behind the colour and the two strengths is in
 the CHANGELOG, under "chips are a frost wash".
 
-A chip that states the *order* wears =--tv-col= instead --- the column band's
-own amber, =sort:= being the one token that speaks about a column. The ground
-carries the whole difference: one silhouette, one ink, one =×=, one hover, and
-the two washes sit the same distance from the page, so ordering and narrowing
-are told apart by hue rather than by weight. Only a token the renderer accepts
-as a sort key wears it; a negation, an unknown column or a direction that is
-neither word is dropped from the chain, orders nothing and keeps the ordinary
-chip. A crumb takes neither identity and stays muted. The amber chip asks for
-contextual ligatures, so a coding face draws its =->= as the arrow it is.
+A valid sort chip uses the selected header's =--tv-col= colour and allows
+contextual ligatures for =->=. Invalid sort tokens keep the ordinary chip
+style. Crumbs remain muted.
 
 =initialQuery=, =getQuery()= and =stripLastToken()= behave exactly
 as they do elsewhere --- the chips are the same state, only styled. The overlay
@@ -1006,8 +966,7 @@ table. =palette= docks overlay and =inline= docks strip unless the option says
 otherwise, so every existing mount is what it was. Named on a plain mount, it is
 what makes the box summoned at all: the mount keeps its filling table, its sort
 marks and its hint line, and gains the summoned ladder --- Escape in two steps
-(the typed text, then the box), a Backspace that is dead over an emptied box
-(the chips are on the page beside it), and *filtering on commit alone*. The
+(the typed text, then the box), Backspace to close an empty box while keeping the chips, and *filtering on commit alone*. The
 =inline= picker is the exception it always was: one Escape, a Backspace that
 eats the box, and rows that narrow as they are typed.
 
@@ -1144,36 +1103,38 @@ rules decline to select a crumb.
 :PROPERTIES:
 :CUSTOM_ID: development
 :END:
+
+See [[file:system-design/2026-12-16-source-layout-system-design.org][source layout]] for checkout and package paths.
+
 #+begin_src sh
-make check        # the full gate: typecheck both sides, then the ERT suite
-make test         # the ERT suite, core and native, in batch mode
-make compile      # byte-compile (surfaces warnings)
-make elisp-check  # byte-compile with warnings as errors (the elisp type check)
-make typecheck    # elisp-check + web-check
-make web-check    # typecheck web/table-view.js (JSDoc + @ts-check, needs Node)
-make web-perf     # benchmark and smoke-test the browser renderer at 13k rows
-make clean        # remove *.elc
-make patch|minor|major   # bump the version everywhere it appears
+make check        # typecheck, then run ERT
+make test         # core and native ERT
+make compile      # byte-compile and report warnings
+make elisp-check  # treat compilation warnings as errors
+make web-check    # check JavaScript and declarations with TypeScript
+make typecheck    # elisp-check and web-check
+make web-perf     # browser smoke tests and benchmark over 13,344 rows
+node src/js/detail-rows-check.cjs  # requires Playwright and Chromium
+cargo test --locked --manifest-path src/rust/tvx/Cargo.toml
 #+end_src
 
-=make test= runs =table-view-native-test.el= alongside the core suite. The
-native tests that need the =tvx= helper binary (=cargo build --release= in
-=native/tvx=) *skip* when it is absent rather than failing, so a machine
-without cargo still goes green --- read ert's skip count to tell the two apart.
+The native tests build =tvx= with Cargo when needed. Check ERT's skip
+count to distinguish missing binary coverage from a complete run.
+The [[file:../fixtures/parity/manifest.json][parity manifest]] assigns sort and render vectors to both harnesses.
+The browser also runs query and query-sort vectors. Emacs uses a plain
+substring filter.
 
-Both renderers also execute the shared conformance vectors in
-[[file:../fixtures/parity/][=fixtures/parity/=]] --- one manifest, two harnesses, so a
-change that moves one renderer's reading of [[file:../SCHEMA.md]] and not the
-other's turns a suite red. The manifest names which capabilities each harness
-runs: =sort= and =render= on both, =query= on the browser renderer alone, since
-=/= here is a plain substring over the row with no grammar to hold to.
-
-Or directly:
+Run ERT directly with
 
 #+begin_src sh
-emacs -Q -batch -L . -l table-view-test.el -l table-view-native-test.el \
+emacs -Q -batch -L src/lisp/table-view -L src/lisp/table-view-native \
+      -L tests/lisp -l table-view-test.el -l table-view-native-test.el \
       -f ert-run-tests-batch-and-exit
 #+end_src
+
+=make clean= removes bytecode, staged deliveries and the native window's
+Cabal build directory. Use =make patch=, =make minor= or =make major= to
+bump the Lisp packages and accelerator together.
 
 * License
 :PROPERTIES:
