@@ -6,20 +6,21 @@
 The checkout groups sources by language. Installed packages and producers
 still use their original paths. Edit each file once under =src/=.
 
-| Source | Responsibility | Compatible checkout path |
-|--------+----------------+--------------------------|
-| [[file:../../src/lisp/][Lisp]] | Emacs renderer and optional bridge | Separate package directories |
-| [[file:../../src/rust/tvx/][Rust]] | =tvx= accelerator and unit tests | =native/tvx/= |
-| [[file:../../src/js/][JavaScript]] | Browser renderer, types, demo and checks | =web/= |
-| [[file:../../src/haskell/][Haskell]] | WebKitGTK host, launcher and vendored bindings | =native-window/= |
+| Source | Responsibility |
+|--------+----------------|
+| [[file:../../src/lisp/][Lisp]] | Emacs renderer and optional bridge |
+| [[file:../../src/rust/tvx/][Rust]] | =tvx= accelerator and unit tests |
+| [[file:../../src/js/][JavaScript]] | Browser renderer, types, demo and checks |
+| [[file:../../src/haskell/][Haskell]] | WebKitGTK host, launcher and vendored bindings |
 
 Each Lisp package has its own directory so =package-vc= reads only that
 package's dependencies. Otherwise the bridge's dependency on the core
 can make the core depend on itself. The [[file:../../tests/lisp/][ERT suites]] live outside both
 packages. Use the [[file:../guide.org::*Installation][installation recipes]] to select a package.
 
-Only the Rust, JavaScript and Haskell compatibility paths require symlinks. The [[file:../../Makefile][build]] and [[file:../../packages.json][package manifest]] read the sources
-directly. The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies each harness by its source path. Both
+Glance reads the renderer and its type declarations through =web/=, a
+symlink to =src/js/=. The Rust and Haskell builds use their source directories
+directly. The [[file:../../Makefile][build]] and [[file:../../packages.json][package manifest]] use the same paths. The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies each harness by its source path. Both
 harnesses read the same vectors from the repository's =fixtures/parity/=.
 
 * Opening an accelerated table

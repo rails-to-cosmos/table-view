@@ -14,7 +14,7 @@ live layer adds *one* core function (=table-view-apply-delta=).
 Decided: distribution = *compile-on-install* (bundle Rust source, build with
 cargo); *warn* the user whenever the pure-elisp fallback is active.
 
-Shipped (=native/tvx/= as modules =wire/column/delta/table/main=, plus
+Shipped (=src/rust/tvx/= as modules =wire/column/delta/table/main=, plus
 =table-view-native.el=):
 
 - Phase 1 :: =initialize= handshake + protocol pin, =open=/=window=/=close=,
@@ -173,7 +173,7 @@ T"), so the closure maps =reply.matched → :total=, not =reply.total=:
 Error branch → =(table-view-page-error BUF message)=.  =value-fn= cells are
 re-materialised by =set-page='s own =compute-cells=; the wire never carries them.
 
-* Rust accelerator (=native/tvx/=)
+* Rust accelerator (=src/rust/tvx/=)
 
 Crate layout evolving the spike (minimal default deps =serde/serde_json/memchr/
 smallvec=; =rayon= behind default =parallel=; =memmap2=/=csv= opt-in — every
@@ -268,13 +268,13 @@ rows.
 
 * Distribution, lifecycle, fallback (compile-on-install)
 
-** MELPA shape
+** ELPA package layout
 
-Rust source shipped as package DATA; =target/= excluded.  Recipe =:files
-("*.el" "native/tvx/Cargo.toml" "native/tvx/Cargo.lock" "native/tvx/src")= +
-=.elpaignore= with =native/tvx/target/=.  All cargo/shell work is lazy (nothing
-at load or byte-compile) ⇒ passes MELPA's no-binaries rule.  Commit =Cargo.lock=;
-bump =Cargo.toml= version in lock-step with the elisp =Version:= header.
+The [[file:../../packages.json][package manifest]] copies the Cargo manifest, lockfile and Rust sources
+from =src/rust/tvx/= to =native/tvx/= in the installed bridge package.
+Build output stays local. Loading and byte-compiling the bridge require
+no Cargo invocation. Use =make bump-version= to update the Lisp headers,
+Cargo manifest and lockfile together.
 
 ** Resolution + version pin
 
