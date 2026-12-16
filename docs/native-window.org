@@ -6,7 +6,7 @@
 The =table-view-window= launcher opens a producer's page in a WebKitGTK
 window. The page loads the same =table-view.js=, calls =TableView.mount=
 and uses the same =--tv-*= theme properties as in a browser. It can run
-from local files. The separate [[file:proposals/native-accelerator.org][tvx accelerator]] serves Emacs.
+from local files.
 
 * dist layout
 

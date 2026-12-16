@@ -5,6 +5,12 @@ the rails-to-cosmos ELPA archive publishes date-stamped snapshots.
 
 ## Unreleased
 
+### Removed
+- Retired the optional `table-view-native` Emacs package and automatic
+  routing of large tables to Rust. Remove its startup configuration and
+  use `table-view-display` for inline rows or supply a page function for
+  large datasets. The standalone `tvx` crate remains available.
+
 ### Added
 - `persistentFilter: true` keeps a docked query field visible across focus changes.
 - Optional application icons in browser rows, with a stable local fallback

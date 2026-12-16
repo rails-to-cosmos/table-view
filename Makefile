@@ -1,21 +1,18 @@
 EMACS ?= emacs
 
 LISP_CORE   := src/lisp/table-view
-LISP_NATIVE := src/lisp/table-view-native
-RUST_DIR    := src/rust/tvx
 WEB_DIR     := src/js
 NATIVE_DIR  := src/haskell
-EL          := $(LISP_CORE)/table-view.el $(LISP_NATIVE)/table-view-native.el
-EL_LOAD     := -L $(LISP_CORE) -L $(LISP_NATIVE)
-TEST        := $(addprefix tests/lisp/,table-view-test.el table-view-native-test.el)
+EL          := $(LISP_CORE)/table-view.el
+EL_LOAD     := -L $(LISP_CORE)
+TEST        := tests/lisp/table-view-test.el
 
 .PHONY: all test compile web-check web-perf elisp-check typecheck check clean native-window dist
 
 all: compile test
 
 test:
-	@echo "ert: core + native (native tests needing the tvx binary skip when it is absent)"
-	$(EMACS) -Q -batch $(EL_LOAD) $(addprefix -l ,$(TEST)) -f ert-run-tests-batch-and-exit
+	$(EMACS) -Q -batch $(EL_LOAD) -l $(TEST) -f ert-run-tests-batch-and-exit
 
 compile:
 	$(EMACS) -Q -batch $(EL_LOAD) -f batch-byte-compile $(EL)
@@ -47,7 +44,7 @@ native-window:
 
 dist: native-window
 	@mkdir -p dist/emacs dist/web dist/native-window
-	cp -f $(LISP_CORE)/table-view.el dist/emacs/table-view.el
+	cp -f $(EL) dist/emacs/table-view.el
 	cp -f $(WEB_DIR)/table-view.js dist/web/table-view.js
 	@set -e; \
 	  bin=`cd $(NATIVE_DIR) && HASKELL_GI_GIR_SEARCH_PATH=$(GIR) \
@@ -64,7 +61,7 @@ major minor patch: bump-version
 
 bump-version:
 	@set -e; \
-	cur=`sed -n 's/^;; Version: \([0-9.]*\)/\1/p' $(LISP_CORE)/table-view.el`; \
+	cur=`sed -n 's/^;; Version: \([0-9.]*\)/\1/p' $(EL)`; \
 	test -n "$$cur" || { echo "error: could not read version from $(EL)"; exit 1; }; \
 	set -- `echo "$$cur" | tr '.' ' '`; \
 	maj=$${1:-0}; min=$${2:-0}; pat=$${3:-0}; \
@@ -76,10 +73,7 @@ bump-version:
 	esac; \
 	new="$$maj.$$min.$$pat"; \
 	sed -i.bump-version -E "s/^;; Version: [0-9.]+/;; Version: $$new/" $(EL); \
-	sed -i.bump-version -E "s/\(table-view \"[0-9.]+\"\)/(table-view \"$$new\")/" $(LISP_NATIVE)/table-view-native.el; \
-	sed -i.bump-version -E "s/^version = \"[0-9.]+\"/version = \"$$new\"/" $(RUST_DIR)/Cargo.toml; \
-	sed -i.bump-version -E '/^name = "tvx"$$/{n;s/^version = "[0-9.]+"/version = "'"$$new"'"/;}' $(RUST_DIR)/Cargo.lock; \
-	rm -f $(addsuffix .bump-version,$(EL) $(RUST_DIR)/Cargo.toml $(RUST_DIR)/Cargo.lock); \
+	rm -f $(EL).bump-version; \
 	echo "table-view: $$cur -> $$new"
 
 ELPA_TOOLS ?= $(abspath ../elpa)

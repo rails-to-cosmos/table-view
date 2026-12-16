@@ -33,7 +33,7 @@ for compatibility links, packages and delivery paths.
 ## Checks
 
 Run `make compile` for byte-compiler warnings and `make test` for batch ERT.
-For core tests alone, use
+For ERT alone, use
 `emacs -Q -batch -L src/lisp/table-view -L tests/lisp -l table-view-test.el -f ert-run-tests-batch-and-exit`.
 
 ## Rendering and paging
@@ -58,25 +58,18 @@ Preserve the [incremental rendering invariants](docs/reviews/incremental-render.
 
 ## Accelerator
 
-- Keep the core standalone. Only loading the optional bridge sets
-  `table-view--native-display-function` from its default nil.
-- Resolve sorts in `table-view--sort-key-spec` and derive `--comparator`
-  from it. Mirror collation, sort, null and filter changes in Lisp and Rust.
-  Check parity with `tvn-test-differential-native-equals-elisp`.
+- Keep the Emacs renderer independent of the standalone Rust program.
 - Encode direction as a boolean. Accept `[col asc]` as nulls-last and an
   optional third value of `"first"` or `"last"`.
 - The accelerator owns generation and revision. Write `$/delta` before the
   patch reply. Apply deltas on the current connection only. Resync on a
   `baseRev` or `gen` mismatch. Apply deletes in descending order then inserts
   in ascending order. Refresh counts even for empty operations.
-- Keep Rust `PROTOCOL` equal to `table-view-native-protocol` and name the
-  cached binary `tvx-p%d`.
 - Rebuild stale `StrCol` ranks lazily before sorting. A rank is stale exactly
   when `rank.len() != values.len()`. Store missing strings as `""` and
   missing numbers as `0`. Numeric columns ignore null placement.
 
 ## Release
 
-Use `make bump-version` with `BUMP=major`, `minor` or `patch` to update both
-Lisp headers, the core dependency, Cargo manifest and lockfile together.
-Never edit one version independently.
+Use `make bump-version` with `BUMP=major`, `minor` or `patch` to update
+the Lisp package version. Version the standalone Rust crate independently.

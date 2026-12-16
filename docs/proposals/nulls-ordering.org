@@ -61,7 +61,7 @@ desc, nulls-last only — visiting each sortable column in turn.
   and translates to its own store, e.g. =ORDER BY COL [ASC|DESC] NULLS
   FIRST|LAST=.  =examples/paginate.el= is the reference translation.
 
-- *Native (tvx).*  =table-view-native--page-fn= emits each key as a wire vector
+- *Native (tvx).*  The Rust program accepts each sort key as a vector
   =[COL ASC NULLS]=, where =NULLS= is ="first"= or ="last"=.  A two-element
   vector =[COL ASC]= (an absent third element) means nulls-last, so older
   payloads still parse.  The Rust accelerator reads the optional third element.

@@ -3,37 +3,31 @@
 
 [[file:../index.org::*Deliveries][Deliveries]] · [[file:../guide.org::*Development][Development]] · [[file:../native-window.org][Native window]]
 
-The checkout groups sources by language. Installed packages and producers
-still use their original paths. Edit each file once under =src/=.
+The checkout groups source files by language under =src/=.
 
 | Source | Responsibility |
 |--------+----------------|
-| [[file:../../src/lisp/][Lisp]] | Emacs renderer and optional bridge |
+| [[file:../../src/lisp/][Lisp]] | Emacs renderer |
 | [[file:../../src/rust/tvx/][Rust]] | =tvx= accelerator and unit tests |
 | [[file:../../src/js/][JavaScript]] | Browser renderer, types, demo and checks |
 | [[file:../../src/haskell/][Haskell]] | WebKitGTK host, launcher and vendored bindings |
 
-Each Lisp package has its own directory so =package-vc= reads only that
-package's dependencies. Otherwise the bridge's dependency on the core
-can make the core depend on itself. The [[file:../../tests/lisp/][ERT suites]] live outside both
-packages. Use the [[file:../guide.org::*Installation][installation recipes]] to select a package.
+The [[file:../../packages.json][package manifest]] ships [[file:../../src/lisp/table-view/table-view.el][table-view.el]] alone. The [[file:../guide.org::*Installation][installation recipes]]
+point to its directory. The [[file:../../tests/lisp/][ERT suite]] lives outside the package.
 
 Glance reads the renderer and its type declarations through =web/=, a
 symlink to =src/js/=. The Rust and Haskell builds use their source directories
-directly. The [[file:../../Makefile][build]] and [[file:../../packages.json][package manifest]] use the same paths. The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies each harness by its source path. Both
-harnesses read the same vectors from the repository's =fixtures/parity/=.
+directly. The [[file:../../Makefile][build]] stages the browser and GTK deliveries under =dist/=.
 
-* Opening an accelerated table
+* Opening a table in Emacs
 
-1. Emacs can load [[file:../../src/lisp/table-view/table-view.el][the core]] alone. Loading [[file:../../src/lisp/table-view-native/table-view-native.el][the bridge]] registers the optional
-   display function. The bridge resolves the loaded file's real directory.
-2. In a checkout, the crate is at =../../rust/tvx/= relative to the Lisp
-   directory. ELPA places the Lisp files at package level and bundles
-   the crate under =native/tvx/= in the native package.
-3. The bridge uses the configured program or resolves a protocol-versioned
-   cached binary. Building from source uses the bundled crate. If the
-   accelerator is unavailable, the existing [[file:../proposals/native-accelerator.org][fallback policy]] applies.
-   No consumer data or cache migration is required.
+=table-view-display= renders inline rows in Lisp regardless of row count.
+For paged data, the producer sorts and filters rows and delivers each page
+through =table-view-set-page=. The standalone Rust program accepts
+JSON-RPC requests independently. Emacs requires no Rust toolchain.
+
+The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies the Emacs and browser harnesses. Both
+read the same vectors from =fixtures/parity/=.
 
 * Verification
 

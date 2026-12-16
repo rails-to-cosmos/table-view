@@ -11,7 +11,7 @@ two slices of rows that are easy to confuse.
 **Renderer**:
 The thing that draws a table and owns the reader's interaction with it — this
 package, in either of its two implementations (`table-view.el` for Emacs,
-`web/table-view.js` for a browser).
+`src/js/table-view.js` for a browser).
 _Avoid_: view, widget, frontend
 
 **Producer**:
@@ -20,9 +20,8 @@ buffer, reached across a documented protocol; glance is one.
 _Avoid_: backend, data source, server
 
 **Accelerator**:
-An optional native process a renderer builds on first use and speaks to over a
-lockstepped protocol, to do work the renderer could do slowly by itself.  `tvx`
-is the only one.  Declining to build it costs speed and nothing else.
+The standalone Rust program `tvx` sorts and filters rows for clients that
+speak its JSON-RPC protocol. Emacs renders its own rows.
 _Avoid_: backend, native backend, server
 
 ### The two slices
@@ -56,9 +55,6 @@ cannot run.
 _Avoid_: feature, support level
 
 ## Notes on the boundary
-
-A producer supplies rows; an accelerator supplies speed.  That is why one
-cannot be declined and the other can.
 
 Pages cross the wire; windows are what the reader sees.  With no renderer-local
 sort, filter or page in force the window is the producer's own order —
