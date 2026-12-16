@@ -1,9 +1,9 @@
 [
-  {"main": "table-view.el", "files": {"table-view.el": "."}},
-  {"main": "table-view-native.el", "files": {
-    "table-view-native.el": ".",
-    "native/tvx/Cargo.toml": "native/tvx",
-    "native/tvx/Cargo.lock": "native/tvx",
-    "native/tvx/src/*.rs": "native/tvx/src"
+  {"main": "src/lisp/table-view/table-view.el", "files": {"src/lisp/table-view/table-view.el": "."}},
+  {"main": "src/lisp/table-view-native/table-view-native.el", "files": {
+    "src/lisp/table-view-native/table-view-native.el": ".",
+    "src/rust/tvx/Cargo.toml": "native/tvx",
+    "src/rust/tvx/Cargo.lock": "native/tvx",
+    "src/rust/tvx/src/*.rs": "native/tvx/src"
   }}
 ]

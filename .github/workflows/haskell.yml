@@ -16,4 +16,4 @@ jobs:
       - run: make style-check
       - name: Build the display-independent fallback
         run: cabal build --project-file=cabal.project.fallback
-        working-directory: native-window
+        working-directory: src/haskell

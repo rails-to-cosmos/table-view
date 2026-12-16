@@ -3,11 +3,9 @@
 
 [[file:index.org][← Wiki index]] · contract: [[file:../SCHEMA.md][SCHEMA.md]] · glossary: [[file:../CONTEXT.md][CONTEXT.md]]
 
-The reference browser [[file:../CONTEXT.md::*Renderer][renderer]] of the table-view contract. Dependency-free,
-one file, no build; the palette CSS lives in the =const css= template
-(off-limits to prose passes — CSS comments there are code). This page records
-the reasons behind the numbers and non-obvious behavior; the source carries
-one-line pointers here.
+The [[file:../src/js/table-view.js][browser renderer]] and [[file:../src/js/table-view.d.ts][type declarations]] share one [[file:guide.org::*Browser renderer][public API]].
+The script has no dependencies or build step. Treat the embedded CSS,
+including its comments, as code during prose edits.
 
 * Wrapped row details
 
@@ -23,8 +21,14 @@ keyboard scrolling. Ordinary tables retain fixed-height virtualization. Large
 producers should supply =pageSize= or narrow their results before rendering
 wrapped details. The focused browser check mounts 600 variable-height rows,
 checks scrolling at two widths and across a page boundary, and confirms ordinary
-virtualization. Run =node web/detail-rows-check.cjs= with Playwright available
+virtualization. Run =node src/js/detail-rows-check.cjs= with Playwright available
 from the working directory. It fails if the browser prerequisite is missing.
+
+For example, selecting row 599 in the [[file:../src/js/detail-rows-check.cjs][600-row check]] first resolves
+its ID in the current result. The renderer measures the selected row
+relative to the scroll container. This keeps the row visible when a
+narrower window wraps the preceding paths. Replacing the view with
+ordinary columns restores fixed-height virtualization.
 
 * Persistent filter
 
@@ -44,37 +48,21 @@ the icon space reserved. Icon rows use actual DOM bounds for scrolling.
 
 * Palette & contrast
 
-Both palettes are the author's Emacs theme, mapped role for role (default
-faces for dark, =light-*= for light). Three values are lightness-only nudges
-where the theme's own colour missed a contrast floor, hue held: light muted
-=#7F8C8D→#667071= (3.5→5.1:1 on white), light accent =#4CB5F5→#31769F=
-(2.3→5.0:1). The full derivation is in the =css= block's own header comment.
+The [[file:proposals/browser-palettes.org][shared palettes]] use =:where= at zero specificity. Hosts
+can override the =--tv-*= properties with ordinary CSS rules. Theme
+changes redraw badges because the renderer computes their ink when
+generating row HTML. It adjusts lightness while retaining the badge hue.
 
-- Palette is a DEFAULT at zero specificity (=:where=), injected into =<head>=
-  at mount; a host themes it with any ordinary rule. The custom properties ARE
-  the theming API.
-- Identities spelled once as JS consts, palettes below carry only how much each
-  theme wants: FROST (applied filter), the pending-action red, the selected
-  column's amber, the link.
-- *Selected column = amber*: the one hue nothing else uses (frost 215, flag 6,
-  light cursor 120, mark ink 185/215). Pale on purpose — luminance .899, level
-  with the darkest ground a row wears — so washing a column shifts hue without
-  spending the tag ink's contrast. Every other candidate darkened a marked/
-  flagged row past 4.5:1 before becoming visible.
-- *Link = accent blue (hue 202) moved in LIGHTNESS ALONE*, in two weights (a
-  wash, unlike ink, can be one colour at two strengths), until it clears 4.5:1
-  on every ground a cell wears — the four row washes, the column band over each,
-  the crosshair — not the page alone. =LINK_LIGHT #30739B= (floor 4.69 on a
-  flagged row); =LINK_DARK #7CC9F8= (floor 4.63 on the crosshair, where the raw
-  accent was 3.70). Dark lands within .01 of =--tv-muted= on every ground.
-- Selected row takes the theme's highlight (light-golden =#FFD600=), overridable
-  like any token — one role, one hue wherever it appears.
-- Borders are the exception: hairlines carry no information, so contrast is not
-  a goal. Light =#E3E6EA= (1.25:1 on white), dark =#2a2d3d= over true black. 1px.
-- Badge ink: a producer's badge colour is the badge's identity, picked for one
-  (usually dark) ground. The renderer keeps the hue and moves lightness only,
-  until the label clears WCAG AA on its own pill.
-- Redraw on a system/theme scheme flip: badge ink is baked into the row HTML.
+The light theme uses =#565F60= for muted text and =#286388= for links.
+On the gold row they reach 4.65:1 and 4.60:1 respectively. The column
+colour =#DDFFDD= distinguishes the header and sort chip from the row.
+
+The selected row uses the theme highlight (=#FFD600= in light mode).
+The sticky header mixes =--tv-col= into the page background. The active
+cell has a one-pixel inset outline in =--tv-point=. This preserves the
+row background for striped, selected, marked and flagged rows. The
+[[file:../src/js/perf-driver.js][browser checks]] measure text and outline contrast on those backgrounds.
+Decorative hairlines use =#E3E6EA= in light mode and =#2a2d3d= in dark mode.
 
 * Column geometry & fill policy
 
@@ -109,12 +97,9 @@ Measured against a 12,674-headline Org corpus.
   do not fit ENTIRE and puts =TAG_MORE= where they were, one space behind the
   last value kept; a first value too long leaves the mark alone. A value cut
   across the middle is a word no query spells and no reader can trust, which is
-  the whole reason the arithmetic exists. THE CAP IS THE ONLY NARROWNESS: under
-  the fill policy a column is its own widest drawn cell, so nothing is dropped
-  until 40 bites, and the room only ever GROWS with the column — a repaint can
-  never turn a whole cell into a cut one except where the fill policy itself
-  turns on. Truncation is PAINT: =rowText= keeps the cell the producer sent, so
-  filtering, sorting and the value domain are untouched.
+  the reason for measuring whole values. A later update can exceed the
+  initial fit. Truncation affects only the display. Filtering, sorting
+  and suggestions still use the full cell.
 - =tv-multi= on every cell of that column: the one hook a consumer needs to
   reach the values. The renderer's own click has already selected the row by
   the time a consumer's listener on the mount root sees the event, so a
@@ -330,30 +315,19 @@ bare word:
 - =steadyCaret: true= draws a steady block at the query input's collapsed
   selection. =--tv-caret= sets its color, defaulting to =--tv-link=. Selection,
   composition, and blur hide the block; native text editing remains intact.
-- *Dock placement for a summoned box*:
-  =filterDock: "overlay" | "strip"=. Overlay raises the veil, strip lays the box
-  on the CHIP STRIP'S OWN ROW (chips auto column, box taking the slack, revealed
-  by =tv-typing=). =palette= defaults to overlay and =inline= to strip; named on
-  a plain mount it is what makes the box summoned at all, and the rest of that
-  mount — the filling table, the sort marks, the hint line and its pager —
-  stays. The SUMMONED LADDER follows the summoning: two-step Escape, dead
-  Backspace over an emptied box, delivery on COMMIT alone. =inline= is a PICKER
-  and keeps its own rungs (one Escape, a Backspace that eats the box, rows that
-  narrow as they are typed), so the internal =summoned= predicate is spelled to
-  leave it out.
-- Chip strip reads left→right: crumbs (where the reader came FROM, no =data-i=,
-  not removable) then live chips. The ORDER is in the strip as =sort:= tokens and
-  carried over the columns by the headers — a per-key chip would say it twice.
-  Only an ORDERING live chip wears the column band's hue.
-- Enter/Escape are stopped at the input (not bubbled into a consumer keymap);
-  the suggestion list gets first refusal (SCHEMA precedence — Esc closes the
-  list before it clears anything). Backspace walks the query down in three
-  shapes: on the page, characters then chips then hands the table over; over a
-  SUMMONED box, characters only (the chips are elsewhere, on the page behind the
-  box or beside it on the strip); =inline=, characters then
-  the SUMMONED BOX ITSELF — an emptied box was the last thing the reader put
-  there, and the chips under it are the consumer's own rung. Held Backspace
-  stops before taking a chip.
+- =filterDock= places the summoned box over the table (=overlay=, the
+  palette default) or beside the chips (=strip=, the inline default).
+  Setting it on a plain mount preserves the table, sort marks and pager.
+- The strip shows non-removable crumbs followed by live chips. The
+  sort chain occupies one chip.
+- The input consumes Enter and Escape. Escape dismisses suggestions
+  first, then clears typed text, then closes the summoned box. Inline
+  mode closes in one step and filters while typing. A summoned filter
+  delivers on commit.
+- On an empty input, a fresh Backspace closes a summoned or inline
+  box and keeps the chips. In a resident box it removes the last chip,
+  or returns control to the table when none remain. Key repeat stops
+  at the empty input.
 - The legend/pager are the renderer's rendering of the CONSUMER's keymap —
   presentation only, the actions still dispatch. A page printing its own keymap
   has said it already; two disagreeing legends are worse than one. A flag helper

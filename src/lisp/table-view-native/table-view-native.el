@@ -38,10 +38,13 @@ Must equal the binary's `open' reply :protocol and the N in
 
 
 (defvar table-view-native--source-dir
-  (let ((d (or (and load-file-name (file-name-directory load-file-name))
-               (ignore-errors (file-name-directory (locate-library "table-view-native"))))))
-    (and d (expand-file-name "native/tvx/" d)))
-  "Directory of the bundled Rust crate (native/tvx/).")
+  (when-let* ((file (or load-file-name (locate-library "table-view-native")))
+              (dir (file-name-directory (file-truename file))))
+    (let ((source (expand-file-name "../../rust/tvx/" dir)))
+      (if (file-exists-p (expand-file-name "Cargo.toml" source))
+          source
+        (expand-file-name "native/tvx/" dir))))
+  "Directory of the bundled Rust crate.")
 
 (defvar table-view-native--cache-dir (locate-user-emacs-file "table-view/tvx/")
   "User-writable directory holding the compiled binary.")
@@ -164,7 +167,8 @@ decision; this is the best-effort resolver for the connection/respawn path."
 
 
 (defvar table-view-native--connection nil "Shared jsonrpc connection, or nil.")
-(defvar table-view-native--handles (make-hash-table) "Handle -> buffer, for respawn.")
+(defvar table-view-native--handles (make-hash-table)
+  "Map from handles on the shared connection to buffers.")
 
 (defvar-local table-view-native--source nil "This buffer's accelerator source plist.")
 (defvar-local table-view-native--conn-handle nil "Cons (CONNECTION . HANDLE) for this buffer.")
@@ -177,7 +181,8 @@ Idempotent; safe to call for an already-dead connection."
   (when handle
     (when (and conn (jsonrpc-connection-p conn) (jsonrpc-running-p conn))
       (ignore-errors (jsonrpc-notify conn 'close (list :handle handle))))
-    (remhash handle table-view-native--handles)))
+    (when (eq conn table-view-native--connection)
+      (remhash handle table-view-native--handles))))
 
 (defun table-view-native--on-kill ()
   "Close this buffer's accelerator handle when the buffer is killed."
@@ -204,16 +209,18 @@ Idempotent; safe to call for an already-dead connection."
            (jsonrpc-running-p table-view-native--connection)
            table-view-native--connection)
       (when-let* ((prog (table-view-native--ensure)))
-        (setq table-view-native--connection (table-view-native--make-connection prog)))))
+        (let ((conn (table-view-native--make-connection prog)))
+          (clrhash table-view-native--handles)
+          (setq table-view-native--connection conn)))))
 
-(defun table-view-native--dispatch (_conn method params)
+(defun table-view-native--dispatch (conn method params)
   "Route a server notification.  Handles $/delta (a subscribed window changed).
 A delta is applied only when it both continues this client's rev (:baseRev
 equals the local rev) and targets the current subscription (:gen equals the
 local gen); otherwise -- an out-of-order/missed delta, or one computed for a
 newer window whose fetch reply was lost -- the window is refetched, which
 re-subscribes and re-bases, so the view self-heals instead of corrupting."
-  (when (eq method '$/delta)
+  (when (and (eq conn table-view-native--connection) (eq method '$/delta))
     (let ((buf (gethash (plist-get params :handle) table-view-native--handles)))
       (when (buffer-live-p buf)
         (with-current-buffer buf
@@ -311,7 +318,7 @@ survives a accelerator respawn; CONN0/HANDLE0 bootstrap the first fetch."
                :limit (plist-get req :limit)
                :sort (vconcat (mapcar (lambda (ka)
                                         (vector (table-view--sort-key-col ka)
-                                                (table-view--sort-key-asc ka)
+                                                (if (table-view--sort-key-asc ka) t :json-false)
                                                 (symbol-name (table-view--sort-key-nulls ka))))
                                       (plist-get req :sort)))
                :filter (or (plist-get req :filter) "")
@@ -493,6 +500,7 @@ OP is one of \"sum\", \"min\", \"max\", \"avg\", \"count\" (a string)."
   (when (and table-view-native--connection (jsonrpc-running-p table-view-native--connection))
     (jsonrpc-shutdown table-view-native--connection))
   (setq table-view-native--connection nil)
+  (clrhash table-view-native--handles)
   (table-view-native-compile t))
 
 

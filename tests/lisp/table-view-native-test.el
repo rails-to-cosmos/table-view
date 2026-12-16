@@ -15,14 +15,14 @@
 (defun tvn-test--binary ()
   "Path to a valid tvx, (re)building it when the Rust source is newer.
 Returns nil when cargo is unavailable and no valid binary exists."
-  (let* ((root (locate-dominating-file default-directory "table-view.el"))
-         (built (expand-file-name "native/tvx/target/release/tvx" root))
-         (src (directory-files (expand-file-name "native/tvx/src" root) t "\\.rs\\'"))
+  (let* ((crate table-view-native--source-dir)
+         (built (expand-file-name (concat "target/release/" (table-view-native--exe)) crate))
+         (src (directory-files (expand-file-name "src" crate) t "\\.rs\\'"))
          (newest (apply #'max 0 (delq nil (mapcar #'tvn-test--mtime src))))
          (bin (tvn-test--mtime built)))
     (when (and (table-view-native--cargo) (or (not bin) (> newest bin)))
       (call-process (table-view-native--cargo) nil nil nil "build" "--release"
-                    "--manifest-path" (expand-file-name "native/tvx/Cargo.toml" root)))
+                    "--manifest-path" (expand-file-name "Cargo.toml" crate)))
     (table-view-native--validate built)))
 
 (defmacro tvn-test--skip-unless-binary (&rest body)
@@ -196,6 +196,19 @@ Returns nil when cargo is unavailable and no valid binary exists."
     (sort . ((column . "name") (ascending . t)))
     (pagination . ((page-size . 100) (strategy . offset)))))
 
+(ert-deftest tvn-test-descending-page ()
+  "A descending page must match the Elisp sort."
+  (tvn-test--skip-unless-binary
+   (with-temp-buffer
+     (let ((rows (tvn-test--rows 5)))
+       (table-view-native-display (current-buffer) (list :kind "rows" :rows rows)
+                                  (cons '(sort . ((column . "num") (ascending . nil)))
+                                        tvn-test--spec))
+       (tvn-test--settle)
+       (should (equal table-view--sort-keys '(("num"))))
+       (should (equal (mapcar (lambda (r) (alist-get 'id r)) table-view--rows)
+                      (tvn-test--elisp-order rows table-view--sort-keys nil)))))))
+
 (ert-deftest tvn-test-live-delta-matches-rewindow ()
   "After each patch, the buffer's rows equal a fresh full re-window (the oracle)."
   (tvn-test--skip-unless-binary
@@ -259,6 +272,26 @@ Returns nil when cargo is unavailable and no valid binary exists."
              (should (string-match-p "core-00000" (buffer-string)))))
        (kill-buffer buf)))))
 
+(ert-deftest tvn-test-respawn-preserves-other-subscription ()
+  "Reopen two buffers in reverse order and keep both subscriptions."
+  (tvn-test--skip-unless-binary
+   (with-temp-buffer
+     (let ((first (current-buffer))
+           (source (list :kind "rows" :rows (tvn-test--rows 2))))
+       (table-view-native-display first source tvn-test--live-spec)
+       (with-temp-buffer
+         (let ((second (current-buffer)))
+           (table-view-native-display second source tvn-test--live-spec)
+           (tvn-test--settle)
+           (jsonrpc-shutdown table-view-native--connection)
+           (table-view-refresh second)
+           (tvn-test--settle)
+           (table-view-refresh first)
+           (tvn-test--settle)
+           (table-view-native-patch second :deletes '("r0"))
+           (tvn-test--settle)
+           (should (= (length (buffer-local-value 'table-view--rows second)) 1))))))))
+
 (ert-deftest tvn-test-out-of-window-patch-refreshes-total ()
   "A patch outside the visible window still refreshes the total-row count."
   (tvn-test--skip-unless-binary
@@ -282,6 +315,23 @@ Returns nil when cargo is unavailable and no valid binary exists."
            (should (= (buffer-local-value 'table-view--total buf) 5))         ; count refreshed
            (should (= (length (buffer-local-value 'table-view--rows buf)) 2)))
        (kill-buffer buf)))))
+
+(ert-deftest tvn-test-reset-releases-handles ()
+  "Reset and buffer teardown must leave no stale accelerator handles."
+  (tvn-test--skip-unless-binary
+   (let ((table-view-native--handles (make-hash-table))
+         handle)
+     (with-temp-buffer
+       (table-view-native-display (current-buffer)
+                                  (list :kind "rows" :rows (tvn-test--rows 5))
+                                  tvn-test--live-spec)
+       (tvn-test--settle)
+       (setq handle (cdr table-view-native--conn-handle))
+       (should (eq (gethash handle table-view-native--handles) (current-buffer)))
+       (cl-letf (((symbol-function 'table-view-native-compile) #'ignore))
+         (table-view-native-reset)))
+     (should-not table-view-native--connection)
+     (should-not (gethash handle table-view-native--handles)))))
 
 (ert-deftest tvn-test-close-removes-handle-on-kill ()
   "Killing the buffer closes its accelerator handle and unregisters it."

@@ -132,7 +132,7 @@ the sort status and the spec `subtitle' stay visible."
                  (actions . (((key . "x") (label . "Do") (command . "do"))))
                  (sort . ((column . "n") (ascending . t))))
            nil)
-          (table-view-set-rows buf '())
+          (table-view-set-rows buf '(((id . "a") (cells . ((n . 1))))))
           (with-current-buffer buf
             (cl-flet ((hint ()                     ; line 2: the STATUS line
                         (save-excursion (goto-char (point-min)) (forward-line 1)
@@ -1218,7 +1218,11 @@ This is the set-rows contract: a producer-delivered value wins over the `value-f
 
 (ert-deftest tv-test-mark-all ()
   (tv-test--with-table
+    (table-view--goto-id "a")
+    (table-view-mark-toggle)
     (table-view-mark-all)
+    (goto-char (point-min))
+    (should (= 3 (how-many (regexp-quote "| * |") (point-min) (point-max))))
     (should (= 3 (length table-view--marks)))
     (should (string-match-p "| \\* |" (buffer-string)))
     (table-view-unmark-all)
@@ -1653,9 +1657,18 @@ push-down can be tested)."
     (table-view--goto-id "r1") (table-view-mark-toggle)   ; page 1
     (table-view-next-page)
     (table-view--goto-id "r4") (table-view-mark-toggle)   ; page 2
+    (should (string-match-p (regexp-quote "| * |") (buffer-string)))
     (should (equal (sort (copy-sequence table-view--marks) #'string<) '("r1" "r4")))
     (should (equal (tv-test--ids (table-view-marked-rows))
                    '("r1" "r4")))))              ; cached rows from both pages
+
+(ert-deftest tv-test-page-mark-follows-upsert ()
+  (tv-test--with-paged 10 3
+    (table-view--goto-id "r1")
+    (table-view-mark-toggle)
+    (let ((updated '((id . "r1") (cells . ((num . 1) (name . "Updated"))))))
+      (table-view-upsert-row (current-buffer) updated)
+      (should (equal (table-view-current-or-marked-rows) (list updated))))))
 
 (ert-deftest tv-test-page-mark-survives-page-turn ()
   (tv-test--with-paged 10 3
@@ -1741,6 +1754,12 @@ push-down can be tested)."
       (kill-buffer buf))))
 
 
+(ert-deftest tv-test-page-error-multiline-recovery ()
+  (tv-test--with-paged 10 3
+    (table-view-page-error (current-buffer) "failure\nsecond line")
+    (table-view-revert)
+    (should-not (string-match-p "second line" (buffer-string)))))
+
 (ert-deftest tv-test-page-error-keeps-rows-and-shows-message ()
   (tv-test--with-paged 10 3
     (should (equal (tv-test--visible-ids) '("r1" "r2" "r3")))
@@ -1771,6 +1790,13 @@ push-down can be tested)."
     (let ((req (car tv-test--fetches)))
       (should (= (plist-get req :cursor) 3))
       (should (eq (plist-get req :direction) 'backward)))
+    (should (equal (tv-test--visible-ids) '("r1" "r2")))))
+
+(ert-deftest tv-test-keyset-refresh-after-prev ()
+  (tv-test--with-keyset 5 2
+    (table-view-next-page)
+    (table-view-prev-page)
+    (table-view-revert)
     (should (equal (tv-test--visible-ids) '("r1" "r2")))))
 
 (ert-deftest tv-test-keyset-no-goto-or-last ()
@@ -2001,8 +2027,8 @@ push-down can be tested)."
 (ert-deftest tv-test-open-link-no-link-is-noop ()
   (tv-test--with-links
       '(((id . "a") (cells . ((name . "plain") (n . 1)))))
-    (let ((called nil)
-          (table-view-open-link-function (lambda (_) (setq called t))))
+    (let* ((called nil)
+           (table-view-open-link-function (lambda (_) (setq called t))))
       (table-view--goto-id "a")
       (table-view-open-link)
       (should-not called))))
@@ -2322,8 +2348,8 @@ a small one, or one with a fill-fn, is rendered in elisp as usual."
 
 
 (defconst tv-test--parity-dir
-  (expand-file-name "fixtures/parity"
-                    (file-name-directory (or load-file-name buffer-file-name)))
+  (expand-file-name "../../fixtures/parity"
+                    (file-name-directory (file-truename (or load-file-name buffer-file-name))))
   "Directory holding the shared conformance vectors.")
 
 (defun tv-test--parity-read (name)
@@ -2336,7 +2362,7 @@ a small one, or one with a fill-fn, is rendered in elisp as usual."
   "Vector file names the manifest gives CAPABILITY."
   (let ((manifest (tv-test--parity-read "manifest.json")))
     (should (member capability
-                    (alist-get 'table-view-test\.el (alist-get 'harnesses manifest))))
+                    (alist-get 'tests/lisp/table-view-test\.el (alist-get 'harnesses manifest))))
     (delq nil (mapcar (lambda (v)
                         (and (equal (alist-get 'capability v) capability)
                              (alist-get 'file v)))
@@ -2381,7 +2407,7 @@ any of it carries a foreground colour, which is what a badge palette adds."
   "The manifest gives this harness exactly the capabilities it runs.
 A capability added there without a runner here would otherwise be listed
 and never executed."
-  (should (equal (alist-get 'table-view-test\.el
+  (should (equal (alist-get 'tests/lisp/table-view-test\.el
                             (alist-get 'harnesses (tv-test--parity-read "manifest.json")))
                  '("sort" "render"))))
 

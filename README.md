@@ -10,7 +10,9 @@ Rust accelerator for large datasets.
 ## Install
 
 ```elisp
-(package-vc-install "https://github.com/rails-to-cosmos/table-view")
+(package-vc-install
+ '(table-view :url "https://github.com/rails-to-cosmos/table-view"
+   :lisp-dir "src/lisp/table-view"))
 ```
 
 For `use-package`, straight.el, and manual installation, see the
@@ -46,11 +48,13 @@ pagination, Org links, and native acceleration in [`examples/`](examples/).
 
 ## Development
 
+Edit sources under [`src/`](src/). The [layout guide](docs/system-design/2026-12-16-source-layout-system-design.org) maps each language to its package and checkout paths.
+
 Run `make check` for type checks and the full ERT suite. See the
 [development guide](docs/guide.org#development) for individual targets.
 
 The [Haskell code style](CODESTYLE.md) applies to the owned Haskell sources in
-[`native-window/`](native-window/). Vendored packages retain their upstream
+[`src/haskell/`](src/haskell/). Vendored packages retain their upstream
 conventions.
 
 ## License

@@ -99,6 +99,8 @@ the producer does not report one.")
   "Non-nil when another page follows the current one.")
 (defvar-local table-view--page-cursor nil
   "Cursor that produced the current page (keyset strategy).")
+(defvar-local table-view--page-direction 'forward
+  "Fetch direction used with the current page's keyset cursor.")
 (defvar-local table-view--next-cursor nil
   "Cursor for the following page, or nil at the end (keyset strategy).")
 (defvar-local table-view--prev-cursor nil
@@ -590,6 +592,12 @@ changes -- a render-links flip, a column add/remove -- clear the cache."
   "Non-nil when the row with ID is marked."
   (and (member id table-view--marks) t))
 
+(defun table-view--remove-mark (id)
+  "Remove the mark and cached payload for ID."
+  (setq table-view--marks (delete id table-view--marks)
+        table-view--mark-cache
+        (cl-remove id table-view--mark-cache :key #'car :test #'equal)))
+
 (defun table-view--marks-active-p ()
   "Non-nil when any row is marked, so the mark column is shown."
   (and table-view--marks t))
@@ -875,20 +883,21 @@ header layout -- columns, widths, and mark-gutter presence -- is unchanged."
       (goto-char (point-min))
       (forward-line (1- line)))))
 
-(defun table-view--render ()
+(defun table-view--render (&optional full)
   "Re-render the current buffer from spec + rows.
 Renders rows in their current order; sorting is explicit (see
 `table-view--sort-rows'), so a row updated by an action stays in place.
 Rewrites only the changed rows when the header layout (columns, widths, and
-mark-gutter presence) is unchanged, else redraws the whole buffer.  Keeps
-point on the same row id when possible, else on the same line number."
+mark-gutter presence) is unchanged, else redraws the whole buffer.  FULL
+forces a full redraw.  Keeps point on the same row id when possible, else
+on the same line number."
   (table-view--link-cache-check)        ; a render-links flip forces a full redraw
   (let* ((spec table-view--spec)
          (rows (table-view--visible-rows))
          (widths (or table-view--widths-cache
                      (setq table-view--widths-cache (table-view--widths spec rows))))
          (inhibit-read-only t))
-    (if (and table-view--rendered-rows rows          ; not first render, neither empty
+    (if (and (not full) table-view--rendered-rows rows
              (eq (table-view--columns spec) table-view--rendered-columns)
              (eq (table-view--marks-active-p) table-view--rendered-marks-active)
              (equal widths table-view--rendered-widths))
@@ -908,11 +917,11 @@ changes -- without touching the rest of the buffer."
 (defun table-view--rerender-after-mark (was-active)
   "Refresh the display after a mark toggle at the row at point.
 When the mark gutter was shown before (WAS-ACTIVE) and still is, and the
-view is neither paged nor narrowed, update this row's gutter and the hint in
-O(1).  Re-render when the gutter or visible set changes."
+view is widened, update this row's gutter and the hint in place.
+Re-render when the gutter or visible set changes."
   (let ((id (get-text-property (point) 'table-view-id)))
     (if (and id was-active (table-view--marks-active-p)
-             (not table-view--narrowed) (not (table-view--paged-p)))
+             (not table-view--narrowed))
         (let ((inhibit-read-only t)
               (pos (+ (line-beginning-position) 2)))  ; the gutter char, past "| "
           (subst-char-in-region pos (1+ pos) (char-after pos)
@@ -1262,7 +1271,7 @@ KEY when a column was actually removed."
   "Generic, read-only declarative table view."
   (setq truncate-lines t)
   (setq-local cursor-type 'box)
-  ;; `g' inherits `special-mode' refresh; see CLAUDE.md.
+  ;; `g' inherits `special-mode' refresh; see AGENTS.md.
   (setq-local revert-buffer-function (lambda (&rest _) (table-view-revert)))
   (setq-local table-view--show-help table-view-show-action-help))
 
@@ -1395,46 +1404,38 @@ complement of `table-view-layout''s `:sort'."
     (unless sort-keys (setq table-view--sorted nil))
     (table-view-apply-sort)))
 
+(defun table-view--mark-at-point (allow-add)
+  "Unmark the row at point, or mark it if ALLOW-ADD, then move down."
+  (let ((id (get-text-property (point) 'table-view-id))
+        (was-active (table-view--marks-active-p))
+        (was-narrowed table-view--narrowed))
+    (if (null id)
+        (message "Point is not on a row")
+      (let ((marked (table-view--marked-p id)))
+        (when (or marked allow-add)
+          (if marked
+              (table-view--remove-mark id)
+            (push id table-view--marks)
+            (when-let* ((row (get-text-property (point) 'table-view-row)))
+              (push (cons id row) table-view--mark-cache)))
+          (table-view--prune-marks)))
+      (when was-narrowed (table-view--invalidate-widths))
+      (table-view--rerender-after-mark was-active)
+      (table-view--move-row 1))))
+
 (defun table-view-mark-toggle ()
   "Toggle the mark on the row at point, then move to the next row.
 Marked rows show a `*' in a gutter column and are the operand of a
 `bulk' action; see `table-view-current-or-marked-rows'."
   (interactive)
-  (let ((id (get-text-property (point) 'table-view-id))
-        (row (get-text-property (point) 'table-view-row))
-        (was-active (table-view--marks-active-p))
-        (was-narrowed table-view--narrowed))
-    (if (null id)
-        (message "Point is not on a row")
-      (if (member id table-view--marks)
-          (setq table-view--marks (delete id table-view--marks)
-                table-view--mark-cache
-                (cl-remove id table-view--mark-cache :key #'car :test #'equal))
-        (setq table-view--marks (cons id table-view--marks))
-        (when row (push (cons id row) table-view--mark-cache)))
-      (table-view--prune-marks)         ; widen if that was the last mark
-      (when was-narrowed (table-view--invalidate-widths))
-      (table-view--rerender-after-mark was-active)
-      (table-view--move-row 1))))
+  (table-view--mark-at-point t))
 
 (defun table-view-unmark ()
   "Unmark the row at point (a no-op when it is not marked), then move down.
 Complements `m' (mark/unmark toggle) and `U' (unmark all); mirrors dired's
 `u'."
   (interactive)
-  (let ((id (get-text-property (point) 'table-view-id))
-        (was-active (table-view--marks-active-p))
-        (was-narrowed table-view--narrowed))
-    (if (null id)
-        (message "Point is not on a row")
-      (when (member id table-view--marks)
-        (setq table-view--marks (delete id table-view--marks)
-              table-view--mark-cache
-              (cl-remove id table-view--mark-cache :key #'car :test #'equal))
-        (table-view--prune-marks))      ; widen if that was the last mark
-      (when was-narrowed (table-view--invalidate-widths))
-      (table-view--rerender-after-mark was-active)
-      (table-view--move-row 1))))
+  (table-view--mark-at-point nil))
 
 (defun table-view-toggle-help ()
   "Toggle the action-key legend on the hint line (`?').
@@ -1442,7 +1443,7 @@ The sort status and the spec `subtitle' stay visible either way.  A full
 re-render: the legend is multiline, so its lines appear and disappear."
   (interactive)
   (setq table-view--show-help (not table-view--show-help))
-  (table-view--render))
+  (table-view--render t))
 
 (defun table-view-mark-all ()
   "Mark every visible row: the filtered set, or the loaded page when paged.
@@ -1456,8 +1457,7 @@ Complements `U' (unmark all)."
           (unless (member id table-view--marks)
             (push id table-view--marks)
             (push (cons id row) table-view--mark-cache))))
-      (table-view--invalidate-widths)
-      (table-view--render)
+      (table-view--render t)
       (message "Marked %d rows" (length table-view--marks)))))
 
 (defun table-view-unmark-all ()
@@ -1609,7 +1609,8 @@ plain `^' keeps toggling that key.  Point keeps its on-screen location."
   (cond
    ((not (table-view--paged-p)) "")
    (table-view--page-loading "    loading…")
-   (table-view--page-error (format "    error: %s (g refreshes)" table-view--page-error))
+   (table-view--page-error
+    (format "    error: %s (g refreshes)" (table-view--str table-view--page-error)))
    ((zerop (length table-view--rows)) "    (empty)")
    ((table-view--offset-p)
     (let* ((n (length table-view--rows))
@@ -1704,7 +1705,7 @@ that also clears a fetch error by retrying the visible page."
     (table-view--fetch-page
      (if (table-view--offset-p)
          (list :offset table-view--offset :point (or id 'first))
-       (list :cursor table-view--page-cursor :direction 'forward
+       (list :cursor table-view--page-cursor :direction table-view--page-direction
              :index table-view--page-index :point (or id 'first))))))
 
 (defun table-view--paging-unavailable ()
@@ -1839,6 +1840,7 @@ ROWS, and lands point on the first row (or the requested row id)."
                         (/ table-view--offset table-view--page-size)
                       0))
             (setq table-view--page-cursor (plist-get pending :cursor)
+                  table-view--page-direction (or (plist-get pending :direction) 'forward)
                   table-view--page-index (or (plist-get pending :index) 0)
                   table-view--next-cursor next-cursor
                   table-view--prev-cursor prev-cursor))
@@ -1939,6 +1941,10 @@ instead of enumerating rows it has not loaded.  This is the seam a future
                         table-view--rows))
           (unless old
             (setq table-view--rows (nconc table-view--rows (list row))))
+          (when-let* ((marked (assoc id table-view--mark-cache)))
+            (when (and table-view--narrowed (null old))
+              (setq old (cdr marked)))
+            (setcdr marked row))
           (unless (table-view--upsert-keeps-widths-p old row)
             (table-view--invalidate-widths))
           (table-view--render))))))
@@ -1964,10 +1970,8 @@ calls this only on success, so the row survives if that work fails."
                                                  (and (> vpos 0) (nth (1- vpos) visible)))))))
             (setq table-view--rows
                   (cl-remove id table-view--rows
-                             :key (lambda (r) (alist-get 'id r)) :test #'equal)
-                  table-view--marks (delete id table-view--marks)
-                  table-view--mark-cache
-                  (cl-remove id table-view--mark-cache :key #'car :test #'equal))
+                             :key (lambda (r) (alist-get 'id r)) :test #'equal))
+            (table-view--remove-mark id)
             (table-view--prune-marks)
             (table-view--invalidate-widths)
             (table-view--render)

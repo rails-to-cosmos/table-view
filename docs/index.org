@@ -1,36 +1,22 @@
 #+TITLE: table-view — Design Wiki
 #+OPTIONS: toc:nil num:nil
 
-Design notes, proposals, and reviews for =table-view=.  All documents here are
-Org-mode and cross-link each other (see [[file:../CLAUDE.md][CLAUDE.md]] for the convention).  Start
-here and follow the links.
-
-User-facing installation, API, and renderer documentation lives in
-[[file:guide.org][the user guide]].
-
-The [[file:../CODESTYLE.md][Haskell code style]] applies to the owned
-=native-window/= Haskell sources.
+See the [[file:guide.org][user guide]] for installation and APIs, [[file:../AGENTS.md][project rules]] for documentation
+conventions and [[file:../CODESTYLE.md][Haskell style]] for owned code.
 
 * Deliveries
 
-table-view is one renderer against one [[file:../SCHEMA.md][contract]], delivered several ways.  A
-[[file:../CONTEXT.md::*Producer][producer]] owns the rows and picks a delivery; the [[file:../CONTEXT.md::*Vector][parity vectors]] keep the
-implementations answering alike.
+The [[file:../CONTEXT.md][producer]] owns the rows. The Emacs and browser renderers implement
+the [[file:../SCHEMA.md][shared contract]] and run [[file:../fixtures/parity/manifest.json][parity vectors]] for their declared capabilities.
+See [[file:system-design/2026-12-16-source-layout-system-design.org][source layout and delivery paths]] for checkout and package locations.
 
-- *Emacs* — =table-view.el= (repo root, package convention).  Shipped.
-- *Web* — =web/table-view.js=, dependency-free, no build.  Shipped; design:
-  [[file:web-renderer.org][web-renderer.org]].
-- *Native-window* — the web renderer in a WebKitGTK window, for GUI with no
-  browser.  Spiked; design: [[file:native-window.org][native-window.org]].
-- *Term* — a brick/vty console TUI, a second renderer against the same
-  contract, for terminals and headless boots.  Spiked; design: [[file:term.org][term.org]].
+=make dist= stages three deliveries under the ignored =dist/= directory.
 
-Consumers read one generated surface, =dist/<delivery>/= (=make dist=,
-gitignored): the authored single-file renderers (=.el=, =.js=) are copied in
-beside the built binaries (=table-view-window=, =table-view-term=), so a
-producer points at one directory per delivery and never at the build tree.  The
-=.el= at root and =web/table-view.js= stay the canonical sources — =dist/=
-holds copies, never a second edited home.
+- =emacs/= contains the standalone Lisp renderer.
+- =web/= contains the dependency-free [[file:web-renderer.org][browser renderer]].
+- =native-window/= contains the [[file:native-window.org][WebKitGTK host]] and the same browser script.
+
+The [[file:term.org][terminal renderer]] is a prototype outside this repository.
 
 * Proposals (deferred work)
 
@@ -43,9 +29,6 @@ up later.
   recompute when a max-holding row changes.
 - [[file:proposals/select-all-matching.org][Bulk “select all matching” (server pagination v2)]] :: act on the
   whole filtered result set without loading it.
-- [[file:native-window.org][Native-window renderer (WebKitGTK)]] :: host =web/table-view.js= in a
-  native window via glance's WebKit shell + vendored gi bindings; a third
-  delivery of the browser renderer.  Spiked (built, ran, captured).
 - [[file:term.org][Term renderer (brick/vty console TUI)]] :: a second renderer written
   against the contract, for terminals and headless boots.  Spiked (compiled,
   rendered).
@@ -54,6 +37,7 @@ up later.
 
 Design records for features already in the package.
 
+- [[file:proposals/browser-palettes.org][Shared browser palettes]] cover automatic and explicit theme selection.
 - [[file:proposals/nulls-ordering.org][Nulls-first / nulls-last ordering]] :: place empty cells at the top
   or the bottom of a sort, independent of direction; the four-stage =^= cycle
   and the =(COL . DIRECTION-CODE)= encoding.  Shipped in =table-view.el=; the
@@ -61,7 +45,7 @@ Design records for features already in the package.
   =asc-nulls-first= / =desc-nulls-first= (see [[file:../SCHEMA.md][SCHEMA.md]]).
 - [[file:proposals/native-accelerator.org][Native accelerator (tvx)]] :: a Rust background process as a fast
   local =page-fn= over =jsonrpc.el= for 100k–1M rows.  Shipped as
-  =table-view-native.el= plus the =tvx= crate in =native/tvx=; the document
+  =table-view-native.el= plus the =tvx= crate in =src/rust/tvx=; the document
   is kept under =proposals/= as the design record.  Its ERT suite
   (=table-view-native-test.el=) skips the binary-dependent tests where =tvx=
   has not been built.
@@ -75,11 +59,15 @@ Design records for features already in the package.
 
 * Bugs
 
-Concrete defects to fix, each with the fix sketched.
-
-None open.
+No open entries.
 
 ** Fixed
+
+- [[file:../tests/lisp/table-view-test.el][Core ERT]] covers help redraw, mark display and payloads, keyset refresh
+  and multiline fetch errors. [[file:../tests/lisp/table-view-native-test.el][Native ERT]] covers descending requests,
+  subscription recovery and reset cleanup.
+- The [[file:../src/js/detail-rows-check.cjs][Chromium check]] covers wrapped details, icons and persistent input.
+  The [[file:../src/js/perf-driver.js][browser driver]] covers saved views and theme contrast.
 
 - *Mark/unmark moves point to column 0 (loses cell column, walks off last row).*
   ~table-view-mark-toggle~ and ~table-view-unmark~ both ended with a raw
@@ -108,7 +96,7 @@ docs/
     select-all-matching.org          pagination v2
     nulls-ordering.org               shipped: nulls-first/last sort
   web-renderer.org                shipped: table-view.js design rationale
-  native-window.org               spiked: table-view.js in a WebKitGTK window
+  native-window.org               shipped: table-view.js in a WebKitGTK window
   term.org                        spiked: brick/vty console renderer
   reviews/
     incremental-render.org           review of the shipped incremental render
