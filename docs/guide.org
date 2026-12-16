@@ -55,14 +55,6 @@ Requires Emacs *28.1+*.
    :lisp-dir "src/lisp/table-view"))
 #+end_src
 
-To add the accelerator, install the core first, then evaluate
-
-#+begin_src elisp
-(package-vc-install
- '(table-view-native :url "https://github.com/rails-to-cosmos/table-view"
-   :lisp-dir "src/lisp/table-view-native"))
-#+end_src
-
 ** =use-package= with =:vc= (Emacs 30+)
 :PROPERTIES:
 :CUSTOM_ID: use-package-with-vc-emacs-30
@@ -96,10 +88,6 @@ git clone https://github.com/rails-to-cosmos/table-view
 (require 'table-view)
 #+end_src
 
-For native acceleration, also add =src/lisp/table-view-native= to
-=load-path= and load =table-view-native=. Keep the [[file:system-design/2026-12-16-source-layout-system-design.org][checkout layout]]
-intact so the bridge can find the Rust crate.
-
 * Quick start
 :PROPERTIES:
 :CUSTOM_ID: quick-start
@@ -132,18 +120,8 @@ Runnable demos live in [[file:../examples/][=examples/=]]:
 | [[file:../examples/bulk.el][=bulk.el=]]                   | marking (=m=), narrowing (=/=), and bulk actions (=bulk: t=)                                                |
 | [[file:../examples/paginate.el][=paginate.el=]]           | server-side pagination over a fake producer (=page-fn=, push-down sort/filter, cross-page marks)            |
 | [[file:../examples/org-links.el][=org-links.el=]]         | Org links in cells (=[[target][desc]]=), followed by =C-c C-o= or mouse                                     |
-| [[file:../examples/native.el][=native.el=]]               | *1,000,000 rows* sorted/filtered in a Rust accelerator (=table-view-native-display=)                        |
-| [[file:../examples/native-live.el][=native-live.el=]]     | live updates through the accelerator (=table-view-native-patch= → =$/delta=), plus Rust =count=/=aggregate= |
 
 Open one and =M-x eval-buffer=.
-
-#+begin_quote
-The two =native*= demos use the optional Rust accelerator (=tvx=). On first run
-table-view offers to build it (needs [[https://rustup.rs][cargo]]); accept and
-the buffer shows build progress, then loads once the build finishes. Decline
-and it runs pure elisp with a warning. See
-[[file:proposals/native-accelerator.org][=docs/proposals/native-accelerator.org=]].
-#+end_quote
 
 * Keybindings
 :PROPERTIES:
@@ -1108,7 +1086,7 @@ See [[file:system-design/2026-12-16-source-layout-system-design.org][source layo
 
 #+begin_src sh
 make check        # typecheck, then run ERT
-make test         # core and native ERT
+make test         # Emacs renderer tests
 make compile      # byte-compile and report warnings
 make elisp-check  # treat compilation warnings as errors
 make web-check    # check JavaScript and declarations with TypeScript
@@ -1118,8 +1096,6 @@ node src/js/detail-rows-check.cjs  # requires Playwright and Chromium
 cargo test --locked --manifest-path src/rust/tvx/Cargo.toml
 #+end_src
 
-The native tests build =tvx= with Cargo when needed. Check ERT's skip
-count to distinguish missing binary coverage from a complete run.
 The [[file:../fixtures/parity/manifest.json][parity manifest]] assigns sort and render vectors to both harnesses.
 The browser also runs query and query-sort vectors. Emacs uses a plain
 substring filter.
@@ -1127,14 +1103,14 @@ substring filter.
 Run ERT directly with
 
 #+begin_src sh
-emacs -Q -batch -L src/lisp/table-view -L src/lisp/table-view-native \
-      -L tests/lisp -l table-view-test.el -l table-view-native-test.el \
+emacs -Q -batch -L src/lisp/table-view \
+      -L tests/lisp -l table-view-test.el \
       -f ert-run-tests-batch-and-exit
 #+end_src
 
 =make clean= removes bytecode, staged deliveries and the native window's
 Cabal build directory. Use =make patch=, =make minor= or =make major= to
-bump the Lisp packages and accelerator together.
+bump the Emacs package version.
 
 * License
 :PROPERTIES:

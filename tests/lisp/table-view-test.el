@@ -2321,31 +2321,42 @@ this proves that output is byte- and text-property-identical to a full redraw."
             (should (= 1 (length (table-view--visible-rows)))))) ; still filtered
       (kill-buffer buf))))
 
-(ert-deftest tv-test-native-routing ()
-  "A large inline table is handed to the registered native display function;
-a small one, or one with a fill-fn, is rendered in elisp as usual."
-  (let* ((calls nil)
-         (table-view--native-display-function
-          (lambda (buffer _spec _handlers) (push buffer calls) t))
-         (table-view-native-threshold 100)
-         (rows-n (lambda (n pfx) (cl-loop for i below n collect
-                                          (list (cons 'id (format "%s%d" pfx i))
-                                                (cons 'cells (list (cons 'name "x")))))))
-         (spec (lambda (rows) `((title . "t") (columns . (((key . "name") (header . "N"))))
-                                (rows . ,rows)))))
-    (unwind-protect
-        (progn
-          (table-view-display " *tvr-a*" (funcall spec (funcall rows-n 150 "a")) nil) ; large
-          (should (member " *tvr-a*" calls))
-          (setq calls nil)
-          (table-view-display " *tvr-b*" (funcall spec (funcall rows-n 10 "b")) nil)  ; small
-          (should-not calls)
-          (should (with-current-buffer " *tvr-b*" (derived-mode-p 'table-view-mode)))
-          (setq calls nil)
-          (table-view-display " *tvr-c*" (funcall spec (funcall rows-n 150 "c")) nil #'ignore) ; fill-fn
-          (should-not calls))
-      (dolist (b '(" *tvr-a*" " *tvr-b*" " *tvr-c*")) (when (get-buffer b) (kill-buffer b))))))
+(ert-deftest tv-test-large-inline-table ()
+  "Render all inline rows locally, including the last row."
+  (with-temp-buffer
+    (table-view-display (current-buffer)
+                        `((columns . (((key . "name") (header . "Name"))))
+                          (rows . ,(tv-test--dataset 10001)))
+                        nil)
+    (should (derived-mode-p 'table-view-mode))
+    (should-not (table-view--paged-p))
+    (should (= (length table-view--rows) 10001))
+    (should (table-view--goto-id "r10001"))
+    (should (search-forward "user-10001" (line-end-position) t))))
 
+(ert-deftest tv-test-apply-delta-insert-delete ()
+  (tv-test--with-table
+    (table-view-apply-delta buf '((:op "insert" :index 1
+                                  :row ((id . "x") (cells . ((name . "X")))))))
+    (should (equal (tv-test--visible-ids) '("a" "x" "b" "c")))
+    (table-view-apply-delta buf '((:op "delete" :index 0)))
+    (should (equal (tv-test--visible-ids) '("x" "b" "c")))))
+
+(ert-deftest tv-test-apply-delta-reuses-eq ()
+  (tv-test--with-table
+    (let ((before (nth 1 table-view--rows)))
+      (table-view-apply-delta buf '((:op "insert" :index 0
+                                    :row ((id . "z") (cells . ((name . "Z")))))))
+      (should (eq before (nth 2 table-view--rows))))))
+
+(ert-deftest tv-test-apply-delta-reset ()
+  (tv-test--with-table
+    (let ((before (nth 2 table-view--rows)))
+      (table-view-apply-delta buf (list (list :op "reset"
+                                              :rows (vector (copy-tree before)
+                                                            (car table-view--rows)))))
+      (should (equal (tv-test--visible-ids) '("c" "a")))
+      (should (eq before (car table-view--rows))))))
 
 (defconst tv-test--parity-dir
   (expand-file-name "../../fixtures/parity"

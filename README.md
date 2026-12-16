@@ -4,8 +4,7 @@ Declarative, producer-agnostic table views for Emacs 28.1+. `table-view`
 renders an alist or JSON-derived spec as a sortable, filterable, read-only
 buffer and dispatches actions to consumer handlers.
 
-The package also includes a dependency-free browser renderer and an optional
-Rust accelerator for large datasets.
+The repository also includes a dependency-free browser renderer and a GTK host.
 
 ## Install
 
@@ -35,7 +34,7 @@ For `use-package`, straight.el, and manual installation, see the
 ```
 
 Runnable examples cover streaming updates, custom sorting, bulk actions,
-pagination, Org links, and native acceleration in [`examples/`](examples/).
+pagination, and Org links in [`examples/`](examples/).
 
 ## Documentation
 

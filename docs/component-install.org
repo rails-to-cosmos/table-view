@@ -1,11 +1,10 @@
 #+TITLE: Component package installation
 
-=packages.json= selects files for =table-view= and =table-view-native=. Their Lisp
-headers own versions and dependencies. The native package includes the Rust crate
-sources; compiling its accelerator remains an explicit Emacs operation.
+The [[file:../packages.json][package manifest]] selects [[file:../src/lisp/table-view/table-view.el][table-view.el]] as the sole Emacs package.
+Its header declares the version and dependencies.
 
-With the sibling =elpa= checkout available, =make package= builds both release
-artifacts and =make install-emacs= installs them into =~/.emacs.d=.
+With the sibling =elpa= checkout available, =make package= builds the
+archive and =make install-emacs= installs it into =~/.emacs.d=.
 =make check-emacs= reads installation receipts. Set =ELPA_TOOLS=, =EMACS=, or
 =EMACS_CONFIG= to override the tools and profile. =DEV=1= permits working changes
 and same-version development installs. Restart Emacs after updates.

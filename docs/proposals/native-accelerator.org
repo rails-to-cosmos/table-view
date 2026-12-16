@@ -1,21 +1,17 @@
-#+TITLE: Design — Native accelerator (tvx), production spec
+#+TITLE: Rust accelerator (tvx) and former Emacs integration
 #+OPTIONS: toc:2 num:nil
 
 [[file:../index.org][← Wiki index]] · related: [[file:select-all-matching.org][pagination v2]], [[file:incremental-render-o1.org][O(1) render]], [[file:nulls-ordering.org][nulls ordering]]
 
 * Status
 
-*Phases 1–3 implemented and tested; production spec below.*  A judge panel of
-5 architectures chose *tvx*: a Rust subprocess acting as a fast local =page-fn=
-over Emacs' built-in =jsonrpc.el= (Eglot model), reusing table-view's paged
-viewport and incremental renderer.  The base needs *zero core rewrite*; the
-live layer adds *one* core function (=table-view-apply-delta=).
+The standalone [[file:../../src/rust/tvx/][Rust crate]] remains available. The Emacs bridge, its
+package and the automatic build flow have been retired. For current
+installation instructions, see the [[file:../guide.org::*Installation][guide]].
 
-Decided: distribution = *compile-on-install* (bundle Rust source, build with
-cargo); *warn* the user whenever the pure-elisp fallback is active.
+* Historical design
 
-Shipped (=src/rust/tvx/= as modules =wire/column/delta/table/main=, plus
-=table-view-native.el=):
+The following record describes the former Emacs integration.
 
 - Phase 1 :: =initialize= handshake + protocol pin, =open=/=window=/=close=,
   compile-on-install, version-validated resolution, pure-elisp fallback + warning.

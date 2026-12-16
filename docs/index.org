@@ -43,15 +43,11 @@ Design records for features already in the package.
   and the =(COL . DIRECTION-CODE)= encoding.  Shipped in =table-view.el=; the
   browser renderer spells the same idea as the =direction= strings
   =asc-nulls-first= / =desc-nulls-first= (see [[file:../SCHEMA.md][SCHEMA.md]]).
-- [[file:proposals/native-accelerator.org][Native accelerator (tvx)]] :: a Rust background process as a fast
-  local =page-fn= over =jsonrpc.el= for 100k–1M rows.  Shipped as
-  =table-view-native.el= plus the =tvx= crate in =src/rust/tvx=; the document
-  is kept under =proposals/= as the design record.  Its ERT suite
-  (=table-view-native-test.el=) skips the binary-dependent tests where =tvx=
-  has not been built.
+- [[file:proposals/native-accelerator.org][Rust accelerator (tvx)]] documents the standalone program and its
+  former Emacs integration.
 - [[file:proposals/cell-editing.org][Cell editing (an editable table-view)]] :: a widget-owned in-cell
   editor and an =onEdit= / =tableview-edit= the consumer commits.  Web renderer
-  shipped (=glance= retired its overlay); Elisp/native parity follows.
+  shipped (=glance= retired its overlay); Emacs support remains open.
 - [[file:web-renderer.org][Web renderer (table-view.js) — design rationale]] :: the "why" behind the
   browser renderer's palette/contrast values, column geometry, filter grammar,
   suggestion tiers, and interaction hazards.  The source points here rather
@@ -64,8 +60,7 @@ No open entries.
 ** Fixed
 
 - [[file:../tests/lisp/table-view-test.el][Core ERT]] covers help redraw, mark display and payloads, keyset refresh
-  and multiline fetch errors. [[file:../tests/lisp/table-view-native-test.el][Native ERT]] covers descending requests,
-  subscription recovery and reset cleanup.
+  and multiline fetch errors.
 - The [[file:../src/js/detail-rows-check.cjs][Chromium check]] covers wrapped details, icons and persistent input.
   The [[file:../src/js/perf-driver.js][browser driver]] covers saved views and theme contrast.
 
