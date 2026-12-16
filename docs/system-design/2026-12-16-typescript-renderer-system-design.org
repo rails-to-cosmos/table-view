@@ -1,0 +1,57 @@
+#+TITLE: Building and delivering the TypeScript renderer
+#+OPTIONS: toc:nil num:nil
+
+[[file:../index.org::*Deliveries][Wiki index]] · [[file:2026-12-16-source-layout-system-design.org][Source layout]] · [[file:../web-renderer.org][Browser design]] · [[file:../guide.org::*Development][Development]]
+
+* Decision
+
+A producer can open a local HTML file, serve the renderer over HTTP or
+embed it in the [[file:../native-window.org][GTK window]]. All three load a classic script. Glance's sync target
+reads the script and public declarations together. The checkout must
+therefore supply both files before a producer runs a build.
+
+Previously the renderer described its types in JavaScript comments and
+maintained a separate declaration file for consumers. TypeScript now
+checks the [[file:../../src/ts/table-view.ts][implementation]] against the [[file:../../src/js/table-view.d.ts][public declarations]]. Contributors
+change the public contract there and keep private types in the implementation.
+The [[file:../../src/js/table-view.js][generated script]] stays in version control so consumers can continue to
+use the same files without installing a compiler.
+
+* From an edit to a running table
+
+1. Edit the TypeScript source. For a public API change, update the
+   declarations and the [[file:../guide.org::*Browser renderer][consumer guide]] together.
+2. Run =make web-build=. The [[file:../../Makefile][build]] runs TypeScript 5.9.3 through =npx=.
+   The [[file:../../src/ts/tsconfig.json][compiler configuration]] enables strict type checking, rejects unused
+   locals and parameters, and suppresses output on error. The script keeps
+   the original strict-mode directive inside the renderer function. The
+   compiler emits a classic ES2020 script.
+3. Run =make web-check=. It compares a temporary compilation with the
+   tracked output, checks a [[file:../../tests/js/renderer-types.ts][consumer]] against the declarations alone and
+   exercises [[file:../../tests/js/renderer-api.cjs][both export paths]]. If the script differs, rebuild and review
+   the generated diff.
+4. Run =make web-perf= against the emitted script. The [[file:../../src/js/perf-driver.js][Node driver]]
+   uses CommonJS. The [[file:../../src/js/detail-rows-check.cjs][Chromium check]] and [[file:../../src/js/demo.html][demo]] use the browser global.
+5. Commit the source and output together. The [[file:../../.github/workflows/web.yml][web workflow]] checks the
+   result on pushes and pull requests. Glance checks =web/table-view.js=
+   and =web/table-view.d.ts= through the checkout link. =make dist= copies
+   the same script to =dist/web/= and =dist/native-window/=.
+
+When the page calls =TableView.mount=, the renderer reads the producer's
+[[file:../../SCHEMA.md][view]], creates the table and returns a handle. The host still owns its
+data and callbacks. The build introduces no new runtime requests, storage
+keys or dependencies. Existing consumers can recover an earlier version
+by restoring the script and declarations from the same revision.
+
+* Consumer compatibility
+
+Glance uses =getColumns()= to map the current cell to a command and
+=TableView.cellHTML= for previews. Its Main table requests content fitting,
+word-boundary clipping and literal tag spelling. The [[file:../guide.org::*Browser renderer][browser API]] exposes
+these options to other hosts. The declaration file describes both the
+plain table and widget overloads of =mount=.
+
+Before replacing its vendored files, Glance checks the candidate script
+in Chromium. It exercises the rendered cells, column access, filtering
+shortcuts and filtered bulk actions. A failed check leaves the previous
+pair in place.

@@ -23,12 +23,11 @@ for compatibility links, packages and delivery paths.
   deliberate differences, failed obvious approaches or the owning design.
 - Public docstrings must preserve facts, use correct English, pass checkdoc,
   start with a complete imperative sentence and capitalize argument names.
-- In `src/js/table-view.js`, attach one JSDoc block per documented function.
-  Limit descriptions to two lines. Preserve facts and complete `@param`,
-  `@returns`, `@type` and `@typedef` tags for `make web-check`. Stacked blocks
-  hide tags. Refer to the [guide](docs/guide.org) for rendering and
-  [browser design](docs/web-renderer.org) for geometry, filter grammar and
-  suggestion order.
+- Edit the browser renderer in `src/ts/table-view.ts`. Keep the public API in
+  `src/js/table-view.d.ts`. Run `make web-build` and commit the generated
+  `src/js/table-view.js` with the source. Verify it with `make web-check`.
+  Preserve the global and CommonJS exports. See the [build guide](docs/system-design/2026-12-16-typescript-renderer-system-design.org)
+  and [browser design](docs/web-renderer.org).
 
 ## Checks
 

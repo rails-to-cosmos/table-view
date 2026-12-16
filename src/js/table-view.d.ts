@@ -30,6 +30,9 @@ interface TableViewColumn {
   checkbox?: { checked: string; unchecked: string; appearance?: "switch" };
   compare?: string;
   minWidthCh?: number;
+  fitContent?: boolean;
+  wordBoundary?: boolean;
+  sourceTags?: boolean;
   valueType?: TableViewValueType;
   secret?: boolean;
   editor?: TableViewColumnEditor;
@@ -164,6 +167,7 @@ interface TableViewToken {
 interface TableViewOpenCell {id: string | null; col: number; key: string; value: string; raw: string; token: number;}
 
 interface TableViewHandle {
+  getColumns(): readonly TableViewColumn[];
   dispatch(command: TableViewCommand): TableViewCommandResult;
   update(frame: TableViewDataFrame): TableViewUpdateResult;
   reset(definition: TableViewDefinition): TableViewUpdateResult;
@@ -224,6 +228,7 @@ interface TableViewHandle {
 }
 
 interface TableViewApi {
+  cellHTML(column: TableViewColumn, value: TableViewCell | undefined, dark?: boolean): string;
   mount(container: Element, definition: TableViewDefinition, host?: TableViewWidgetHost, options?: TableViewRestoreOptions): TableViewHandle;
   mount(
     container: Element,
@@ -444,6 +449,7 @@ interface TableViewControllerAdapter {
   dark?(): boolean;
   edge?(last: boolean): boolean;
   dropQuery(): boolean;
+  clearQuery?(): boolean;
   snapshot(): TableViewSnapshot;
   restore(snapshot: TableViewSnapshot): void;
   focus(target: "rows" | "filter" | "editor"): void;

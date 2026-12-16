@@ -9,6 +9,7 @@ conventions and [[file:../CODESTYLE.md][Haskell style]] for owned code.
 The [[file:../CONTEXT.md][producer]] owns the rows. The Emacs and browser renderers implement
 the [[file:../SCHEMA.md][shared contract]] and run [[file:../fixtures/parity/manifest.json][parity vectors]] for their declared capabilities.
 See [[file:system-design/2026-12-16-source-layout-system-design.org][source layout and delivery paths]] for checkout and package locations.
+The [[file:system-design/2026-12-16-typescript-renderer-system-design.org][TypeScript build]] supplies one script to browsers, Node and the GTK window.
 
 =make dist= stages three deliveries under the ignored =dist/= directory.
 

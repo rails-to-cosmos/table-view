@@ -6,7 +6,7 @@
 * Decision
 
 Keep one set of theme properties per colour scheme in
-[[file:../../src/js/table-view.js][=injectStyle=]]. Each scheme used to repeat 19 declarations across
+[[file:../../src/ts/table-view.ts][=injectStyle=]]. Each scheme used to repeat 19 declarations across
 automatic and explicit selection. Interpolate the same declarations
 in both places, following the existing shared colour constants.
 

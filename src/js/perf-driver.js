@@ -3363,9 +3363,25 @@ async function cellsChipsPills() {
         [!!rowOf(id).classes.has("tv-sel"), cellSel().length], [true, 0]);
   check("and draws no band at all — head or body, nothing to undo",
         [bandCells().length, bandHead().length], [0, 0]);
+  const rendered = dataRows().flatMap(row => row.children);
+  const staticTouches = new Map();
+  for (const td of rendered) {
+    const list = td.classList;
+    for (const method of ["contains", "add", "remove", "toggle"]) {
+      const call = list[method];
+      list[method] = (name, ...args) => {
+        if (name !== "tv-colsel" && name !== "tv-cell-sel")
+          staticTouches.set(name, (staticTouches.get(name) || 0) + 1);
+        return call(name, ...args);
+      };
+    }
+    Object.defineProperty(td, "classList", {value: list, configurable: true});
+  }
   check("select with a column stamps that cell", t.select(id, 2), true);
   check("and reports it before the frame", t.getSelection(), { id, col: 2 });
   await painted();
+  for (const td of rendered) delete td.classList;
+  check("selection leaves static cell classes untouched", [...staticTouches], []);
   check("the cell is stamped once the frame lands", colOfSel(), 2);
   check("only one cell is ever stamped", cellSel().length, 1);
   check("the row stays selected too", rowOf(id).classes.has("tv-sel"), true);

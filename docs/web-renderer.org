@@ -3,9 +3,9 @@
 
 [[file:index.org][← Wiki index]] · contract: [[file:../SCHEMA.md][SCHEMA.md]] · glossary: [[file:../CONTEXT.md][CONTEXT.md]]
 
-The [[file:../src/js/table-view.js][browser renderer]] and [[file:../src/js/table-view.d.ts][type declarations]] share one [[file:guide.org::*Browser renderer][public API]].
-The script has no dependencies or build step. Treat the embedded CSS,
-including its comments, as code during prose edits.
+The [[file:../src/ts/table-view.ts][TypeScript renderer]] implements the [[file:../src/js/table-view.d.ts][public declarations]]. The
+[[file:system-design/2026-12-16-typescript-renderer-system-design.org][build]] emits a dependency-free [[file:../src/js/table-view.js][script]] that exposes the [[file:guide.org::*Browser renderer][browser API]].
+Treat the embedded CSS, including its comments, as code during prose edits.
 
 * Wrapped row details
 
@@ -282,6 +282,10 @@ bare word:
 
 * Interaction & rendering
 
+- Row rendering sets the column, link and layout classes. Moving the cursor
+  within the rendered window updates only =tv-colsel= and =tv-cell-sel=
+  on body cells. The [[file:../src/js/perf-driver.js][browser driver]] checks that selection leaves the
+  other cell classes untouched.
 - *One frame loop* drives the window (from scroll position), the selection's
   marks, and the viewport ease. Two schedulers would re-render the tbody twice a
   frame and read =scrollTop= while the other wrote it.
@@ -324,6 +328,9 @@ bare word:
   first, then clears typed text, then closes the summoned box. Inline
   mode closes in one step and filters while typing. A summoned filter
   delivers on commit.
+- With widget key bindings enabled, =Ctrl-S= opens the filter. From the
+  rows or the filter, =Ctrl-Backspace= clears the entire query. From the
+  input it also clears the draft and keeps focus there.
 - On an empty input, a fresh Backspace closes a summoned or inline
   box and keeps the chips. In a resident box it removes the last chip,
   or returns control to the table when none remain. Key repeat stops

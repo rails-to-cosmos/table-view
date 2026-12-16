@@ -5,6 +5,21 @@ the rails-to-cosmos ELPA archive publishes date-stamped snapshots.
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-16
+
+### Added
+- Browser hosts can read active columns with `getColumns()`, render a cell
+  with `TableView.cellHTML`, and opt into content fitting, whole-word clipping
+  and literal source tags.
+- Ctrl-S opens the widget filter. Ctrl-Backspace clears the complete query
+  from the rows or the input.
+
+### Changed
+- The browser renderer builds from strict TypeScript. The distribution
+  still includes the standalone script and its public declarations.
+
+## 0.14.0 — 2026-12-16
+
 ### Removed
 - Retired the optional `table-view-native` Emacs package and automatic
   routing of large tables to Rust. Remove its startup configuration and
