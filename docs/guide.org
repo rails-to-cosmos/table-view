@@ -317,8 +317,9 @@ target string) to customise what a followed link does, or set
 :CUSTOM_ID: browser-renderer
 :END:
 [[file:../src/js/table-view.js][=src/js/table-view.js=]] renders the same contract
-([[file:../SCHEMA.md][=SCHEMA.md=]]) in a browser: one dependency-free file, no build
-step. [[file:../src/js/demo.html][=src/js/demo.html=]] runs it by double-clicking.
+([[file:../SCHEMA.md][=SCHEMA.md=]]) in a browser. Open the [[file:../src/js/demo.html][demo]] directly. The checked-in
+script has no runtime dependencies. To change it, follow the
+[[file:system-design/2026-12-16-typescript-renderer-system-design.org][TypeScript build guide]].
 
 #+begin_src js
 const tv = TableView.mount(document.querySelector("#app"), view, {
@@ -336,7 +337,19 @@ query, display and comparison rules.
 TableView.parseQuery(q, keys)   // the filter micro-syntax, tokenized
 TableView.displayText(cell)     // a cell rendered the way the table writes it
 TableView.comparator(column)    // the column's sort function, SCHEMA's rules
+TableView.cellHTML(column, value, dark) // HTML for one cell, with optional theme
+tv.getColumns()                 // active columns in display order
 #+end_src
+
+Use =fitContent: true= to size a column from its visible content. Set
+=wordBoundary: true= to shorten single-line text at a word boundary and
+keep the full value in the tooltip. Set =sourceTags: true= to show the
+producer's tag spelling, including colons, as escaped text.
+
+With widget key bindings enabled, =Ctrl-S= opens the filter and
+=Ctrl-Backspace= clears the entire query. Clearing from the filter keeps
+the input focused. Custom controller adapters can provide =clearQuery=
+to clear pending text and applied terms together.
 
 A producer can supply =views= with names and optional query previews.
 Choosing a saved view replaces the query with =view:NAME= and delivers it
@@ -1089,7 +1102,8 @@ make check        # typecheck, then run ERT
 make test         # Emacs renderer tests
 make compile      # byte-compile and report warnings
 make elisp-check  # treat compilation warnings as errors
-make web-check    # check JavaScript and declarations with TypeScript
+make web-build    # compile the TypeScript renderer to src/js/table-view.js
+make web-check    # check types and verify that the generated script is current
 make typecheck    # elisp-check and web-check
 make web-perf     # browser smoke tests and benchmark over 13,344 rows
 node src/js/detail-rows-check.cjs  # requires Playwright and Chromium

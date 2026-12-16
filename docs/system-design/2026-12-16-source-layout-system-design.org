@@ -9,7 +9,8 @@ The checkout groups source files by language under =src/=.
 |--------+----------------|
 | [[file:../../src/lisp/][Lisp]] | Emacs renderer |
 | [[file:../../src/rust/tvx/][Rust]] | =tvx= accelerator and unit tests |
-| [[file:../../src/js/][JavaScript]] | Browser renderer, types, demo and checks |
+| [[file:../../src/ts/][TypeScript]] | [[file:2026-12-16-typescript-renderer-system-design.org][Browser renderer source and build]] |
+| [[file:../../src/js/][JavaScript]] | Generated renderer, public declarations, demo and checks |
 | [[file:../../src/haskell/][Haskell]] | WebKitGTK host, launcher and vendored bindings |
 
 The [[file:../../packages.json][package manifest]] ships [[file:../../src/lisp/table-view/table-view.el][table-view.el]] alone. The [[file:../guide.org::*Installation][installation recipes]]

@@ -2,12 +2,14 @@ EMACS ?= emacs
 
 LISP_CORE   := src/lisp/table-view
 WEB_DIR     := src/js
+WEB_TSC     := npx --yes --package typescript@5.9.3 tsc
+WEB_CONFIG  := src/ts/tsconfig.json
 NATIVE_DIR  := src/haskell
 EL          := $(LISP_CORE)/table-view.el
 EL_LOAD     := -L $(LISP_CORE)
 TEST        := tests/lisp/table-view-test.el
 
-.PHONY: all test compile web-check web-perf elisp-check typecheck check clean native-window dist
+.PHONY: all test compile web-build web-check web-perf elisp-check typecheck check clean native-window dist
 
 all: compile test
 
@@ -17,8 +19,18 @@ test:
 compile:
 	$(EMACS) -Q -batch $(EL_LOAD) -f batch-byte-compile $(EL)
 
+web-build:
+	$(WEB_TSC) -p $(WEB_CONFIG)
+
 web-check:
-	cd $(WEB_DIR) && npx --yes -p typescript tsc -p jsconfig.json
+	@set -e; \
+	  tmp=$$(mktemp -d); \
+	  trap 'rm -f "$$tmp/table-view.js"; rmdir "$$tmp"' EXIT; \
+	  $(WEB_TSC) -p $(WEB_CONFIG) --outFile "$$tmp/table-view.js"; \
+	  cmp -s $(WEB_DIR)/table-view.js "$$tmp/table-view.js" || \
+	    { echo "Renderer output differs. Run make web-build." >&2; exit 1; }
+	$(WEB_TSC) --strict --noEmit --target ES2020 --lib ES2020,DOM $(WEB_DIR)/table-view.d.ts tests/js/renderer-types.ts
+	node tests/js/renderer-api.cjs $(WEB_DIR)/table-view.js
 
 web-perf:
 	node $(WEB_DIR)/perf-driver.js
