@@ -70,5 +70,6 @@ Preserve the [incremental rendering invariants](docs/reviews/incremental-render.
 
 ## Release
 
-Use `make bump-version` with `BUMP=major`, `minor` or `patch` to update
-the Lisp package version. Version the standalone Rust crate independently.
+Use `make bump-version` with `BUMP=major`, `minor`, `patch`, `build` or `rev` to
+update the Lisp header. Follow `MAJOR.MINOR.PATCH.BUILD.YYYYMMDD.REV`.
+Version the standalone Rust crate independently.

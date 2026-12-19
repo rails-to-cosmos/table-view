@@ -1,9 +1,15 @@
 # Changelog
 
-Notable changes to `table-view`. Versions follow the `;; Version:` header;
-the rails-to-cosmos ELPA archive publishes date-stamped snapshots.
+The rails-to-cosmos ELPA archive publishes the version from the
+`;; Version:` header in `table-view.el`.
 
 ## Unreleased
+
+## 0.15.0.0.20261219.0 — 2026-12-19
+
+### Changed
+- Follow org-glance’s six-field release format. Use `make build` for a new
+  build and `make rev` for a dated revision.
 
 ## 0.15.0 — 2026-12-16
 

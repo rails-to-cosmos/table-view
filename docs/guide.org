@@ -1123,8 +1123,13 @@ emacs -Q -batch -L src/lisp/table-view \
 #+end_src
 
 =make clean= removes bytecode, staged deliveries and the native window's
-Cabal build directory. Use =make patch=, =make minor= or =make major= to
-bump the Emacs package version.
+Cabal build directory.
+
+The Emacs package uses =MAJOR.MINOR.PATCH.BUILD.YYYYMMDD.REV=. Run
+=make major=, =make minor=, =make patch= or =make build= to increment a
+field, reset the lower fields and stamp today's date. Use =make rev= to
+keep the first four fields and increment the revision on the same day.
+On a new day the revision starts at zero.
 
 * License
 :PROPERTIES:
