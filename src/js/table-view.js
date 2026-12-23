@@ -2600,6 +2600,7 @@
         // Keep widths fitted to the view across row updates. A new view, explicit fit, or resize can refit.
         let widths = null;
         let fitWait = 0;
+        let waitingForFonts = false;
         const texts = new Map();
         const domains = new Map();
         function rowText(r) {
@@ -3155,8 +3156,7 @@
             for (const r of rows) {
                 const t = rowText(r);
                 for (let i = 0; i < cell.length; i++) {
-                    const n = cols[i].sourceTags ? Math.ceil(t.cells[i].length * 11 / 12)
-                        : i === multi ? tagsCh(t.cells[i]) : t.len[i];
+                    const n = i === multi && !cols[i].sourceTags ? tagsCh(t.cells[i]) : t.len[i];
                     if (n > cell[i])
                         cell[i] = n;
                 }
@@ -3479,6 +3479,14 @@
             const cuts = [];
             let canvas;
             const canShorten = !variableRows() && cols.some(column => column.wordBoundary);
+            // A font swap can change word breaks without resizing the table root.
+            if (canShorten && !waitingForFonts && document.fonts?.status === "loading") {
+                waitingForFonts = true;
+                document.fonts.ready.then(() => {
+                    waitingForFonts = false;
+                    renderRows(true);
+                });
+            }
             for (let i = 0; i < tds.length; i++) {
                 if (!over[i])
                     continue;

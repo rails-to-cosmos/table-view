@@ -84,6 +84,12 @@ Measured against a 12,674-headline Org corpus.
   on the engine's 1/64px grid and rounds DOWN, so an exact allowance is a
   sixtieth short and Chromium draws an ellipsis beside an inline-block pill it
   cannot cut. The +1 keeps the rule from firing on a cell that fits.
+- *Word boundaries follow the loaded font.* If the font is loading during
+  clipping, repaint visible rows once it settles. A change in glyph width
+  can leave the root dimensions unchanged.
+- *Source tags keep the original delimiters.* With =sourceTags= the cell
+  displays the source string and uses its ordinary character count. Browsers
+  can give two different font sizes the same pixel advance.
 - *=tagsCh= measures a tag cell's DRAWN form.*
   =:a:b:= and =a · b= are the same length, but a third value costs two more —
   =:a:b:c:= is 7 and =a · b · c= is 9 — so the raw measure runs short of the

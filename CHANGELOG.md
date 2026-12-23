@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.1.0.20261223.0 — 2026-12-23
+
+### Fixed
+
+- Fit source tag columns to the full displayed run, including delimiters.
+- Repaint word-boundary columns when a pending web font finishes loading.
+
 ## 0.15.0.0.20261219.0 — 2026-12-19
 
 ### Changed
