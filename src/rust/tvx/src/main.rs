@@ -33,7 +33,7 @@ fn main() {
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or(json!({}));
-        let mut notify: Option<Value> = None; // a $/delta to push after the reply
+        let mut notify: Option<Value> = None;
 
         let result: Result<Value, (i64, String)> = match method {
             "initialize" => {

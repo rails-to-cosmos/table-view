@@ -1,7 +1,7 @@
 #+TITLE: Source layout and delivery paths
 #+OPTIONS: toc:nil num:nil
 
-[[file:../index.org::*Deliveries][Deliveries]] · [[file:../guide.org::*Development][Development]] · [[file:../native-window.org][Native window]]
+[[file:../index.org][Wiki index]] · [[file:../guide.org::*Development][Development]] · [[file:../native-window.org][Native window]]
 
 The checkout groups source files by language under =src/=.
 

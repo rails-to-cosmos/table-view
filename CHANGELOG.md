@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20261231.2 — 2026-12-31
+
+### Changed
+
+- Reconcile the wiki with the delivered updates and ignore the generated
+  legacy native build tree.
+
 ## 0.15.4.1.20261231.1 — 2026-12-31
 
 ### Fixed

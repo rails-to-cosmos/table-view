@@ -126,7 +126,8 @@ proposal opens the door to.
 
 * See also
 
-- The consumer's design: =glance='s [[file:../../../glance/docs/proposals/proposed/2026-08-26-an-org-table-is-a-table-view-mount.md][org-table-is-a-table-view-mount]]
+- The consumer's design, “An Org table is a table-view mount,” appears in
+  the Glance checkout at =docs/proposals/proposed/2026-08-26-an-org-table-is-a-table-view-mount.md=
   (the mount boundary) and its bug =the-column-edit-box-paints-behind-the-table=
   (the overlay this retires).
 - The API shape it parallels: =onAction=/=onLink= + =tableview-action=/

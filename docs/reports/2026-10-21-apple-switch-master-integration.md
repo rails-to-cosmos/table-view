@@ -1,5 +1,7 @@
 # Apple-style switch master integration
 
+[Design wiki](../index.org)
+
 **Status:** done
 
 Merge `de681b2` with upstream master `32bfc65`. The only conflict was the

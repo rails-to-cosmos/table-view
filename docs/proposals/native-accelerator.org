@@ -8,6 +8,8 @@
 The standalone [[file:../../src/rust/tvx/][Rust crate]] remains available. The Emacs bridge, its
 package and the automatic build flow have been retired. For current
 installation instructions, see the [[file:../guide.org::*Installation][guide]].
+The current [[file:../../packages.json][package manifest]] ships the Lisp
+renderer alone. Build and version the Rust crate independently.
 
 * Opening and patching a row with an empty cell
 
@@ -26,7 +28,9 @@ empty cell on insert. Numeric missing values still use =0=. See also the
 
 * Historical design
 
-The following record describes the former Emacs integration.
+The following sections preserve the accelerator prototype design and former
+Emacs integration. Use the [[file:../../src/rust/tvx/src/main.rs][standalone
+server implementation]] for the current wire contract.
 
 - Phase 1 :: =initialize= handshake + protocol pin, =open=/=window=/=close=,
   compile-on-install, version-validated resolution, pure-elisp fallback + warning.
@@ -243,7 +247,9 @@ run truly in parallel ⇒ a runaway sort on buffer A never starves buffer B.
 Large sorts use =rayon=.  =$/cancel= sets an =AtomicBool= checked every ~64k
 rows.  =catch_unwind= per handler ⇒ one bad handle can't kill the shared process.
 
-* Emacs glue (=table-view-native.el=; needs only built-in =jsonrpc.el=)
+* Historical Emacs glue (=table-view-native.el=)
+
+This design describes the retired bridge.
 
 ** Connection singleton + page-fn closure
 
@@ -277,15 +283,13 @@ push-down (not declared to the accelerator) and re-materialised by =set-page='s
 =compute-cells= on every pull; =apply-delta= re-runs =compute-cells= for inserted
 rows.
 
-* Distribution, lifecycle, fallback (compile-on-install)
+* Historical distribution and compile-on-install
 
 ** ELPA package layout
 
-The [[file:../../packages.json][package manifest]] copies the Cargo manifest, lockfile and Rust sources
-from =src/rust/tvx/= to =native/tvx/= in the installed bridge package.
-Build output stays local. Loading and byte-compiling the bridge require
-no Cargo invocation. Use =make bump-version= to update the Lisp headers,
-Cargo manifest and lockfile together.
+The former bridge packaging design bundled the Cargo manifest, lockfile and
+Rust sources under =native/tvx/=. It left builds local to the consumer and
+planned coordinated Lisp and Rust versioning.
 
 ** Resolution + version pin
 

@@ -1,7 +1,7 @@
 #+TITLE: Building and delivering the TypeScript renderer
 #+OPTIONS: toc:nil num:nil
 
-[[file:../index.org::*Deliveries][Wiki index]] · [[file:2026-12-16-source-layout-system-design.org][Source layout]] · [[file:../web-renderer.org][Browser design]] · [[file:../guide.org::*Development][Development]]
+[[file:../index.org][Wiki index]] · [[file:2026-12-16-source-layout-system-design.org][Source layout]] · [[file:../web-renderer.org][Browser design]] · [[file:../guide.org::*Development][Development]]
 
 * Decision
 

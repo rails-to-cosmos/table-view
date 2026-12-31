@@ -1,5 +1,7 @@
 #+TITLE: Component package installation
 
+[[file:index.org][Wiki index]] · [[file:guide.org::*Installation][Installation guide]]
+
 The [[file:../packages.json][package manifest]] selects [[file:../src/lisp/table-view/table-view.el][table-view.el]] as the sole Emacs package.
 Its header declares the version and dependencies.
 

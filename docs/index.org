@@ -3,6 +3,7 @@
 
 See the [[file:guide.org][user guide]] for installation and APIs, [[file:../AGENTS.md][project rules]] for documentation
 conventions and [[file:../CODESTYLE.md][Haskell style]] for owned code.
+The [[file:component-install.org][component installation guide]] covers the ELPA archive.
 
 * Deliveries
 
@@ -87,25 +88,6 @@ and the [[file:proposals/state-consistency-plan.org][delivery plan]] for their s
 Findings from adversarial reviews of shipped work.
 
 - [[file:proposals/state-consistency.org][Repository review — table-view state consistency]]
-  and its [[file:proposals/state-consistency-plan.org][delivery plan]]
+  and its [[file:proposals/state-consistency-plan.org][delivery record]]
 - [[file:reviews/incremental-render.org][Adversarial review — incremental render]]
-
-* Map
-
-#+begin_example
-docs/
-  index.org                     ← you are here
-  guide.org                     user guide and API reference
-  proposals/
-    state-consistency.org             repository review and roadmap
-    state-consistency-plan.org        staged delivery and acceptance
-    incremental-render-o1.org        single-row render splices
-    incremental-width-maintenance.org incremental column widths
-    select-all-matching.org          pagination v2
-    nulls-ordering.org               shipped: nulls-first/last sort
-  web-renderer.org                shipped: table-view.js design rationale
-  native-window.org               shipped: table-view.js in a WebKitGTK window
-  term.org                        spiked: brick/vty console renderer
-  reviews/
-    incremental-render.org           review of the shipped incremental render
-#+end_example
+- [[file:reports/2026-10-21-apple-switch-master-integration.md][Apple-style switch integration]] records the historical browser merge.

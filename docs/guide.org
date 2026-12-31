@@ -1,6 +1,8 @@
 #+TITLE: table-view User Guide
 #+OPTIONS: toc:3 num:nil
 
+[[file:index.org][Design wiki]] · [[file:component-install.org][Component installation]]
+
 #+begin_quote
 Declarative, producer-agnostic table views for Emacs --- render a JSON/alist
 spec into an aligned, sortable, filterable, org-table-styled buffer.
@@ -1118,7 +1120,8 @@ cargo test --locked --manifest-path src/rust/tvx/Cargo.toml
 #+end_src
 
 The Emacs workflow runs =make compile=, =make elisp-check= and =make test=
-on 28.1 and 31.1.
+on 28.1 and 31.1. The [[file:system-design/2026-12-16-typescript-renderer-system-design.org][browser build guide]]
+describes the pinned TypeScript and esbuild commands.
 The Rust workflow runs the locked Cargo suite on stable Rust. To reproduce
 the Chromium job on a machine with Chromium's system libraries, install
 Playwright in a temporary directory.

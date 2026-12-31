@@ -61,10 +61,11 @@ Preserve the [incremental rendering invariants](docs/reviews/incremental-render.
 - Keep the Emacs renderer independent of the standalone Rust program.
 - Encode direction as a boolean. Accept `[col asc]` as nulls-last and an
   optional third value of `"first"` or `"last"`.
-- The accelerator owns generation and revision. Write `$/delta` before the
-  patch reply. Apply deltas on the current connection only. Resync on a
-  `baseRev` or `gen` mismatch. Apply deletes in descending order then inserts
-  in ascending order. Refresh counts even for empty operations.
+- The standalone server owns generation and revision. Write `$/delta` before
+  the patch reply. Encode deletions in descending index order, followed by
+  insertions in ascending order. Report updated counts even for empty operations.
+- Consumers apply deltas on the current connection only and resync on a
+  `baseRev` or `gen` mismatch.
 - Rebuild stale `StrCol` ranks lazily before sorting. A rank is stale exactly
   when `rank.len() != values.len()`. Store missing strings as `""` and
   missing numbers as `0`. Numeric columns ignore null placement.

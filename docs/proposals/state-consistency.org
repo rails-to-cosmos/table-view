@@ -1,18 +1,17 @@
 #+TITLE: Repository review — table-view state consistency
 #+OPTIONS: toc:2 num:nil
 
-[[file:../index.org][Wiki index]] · [[file:state-consistency-plan.org][Delivery plan]]
+[[file:../index.org][Wiki index]] · [[file:state-consistency-plan.org][Delivery record]]
 
-The review starts from =68ee360=. The renderer contracts and public APIs live
-in the [[file:../../SCHEMA.md][schema]], the [[file:../guide.org][guide]] and the
-[[file:../../src/js/table-view.d.ts][browser declarations]].
+This historical review records the baseline at =68ee360= and the original
+roadmap. See the [[file:state-consistency-plan.org][delivery record]] for the
+implemented changes and verification. The renderer contracts and public APIs
+live in the [[file:../../SCHEMA.md][schema]], the [[file:../guide.org][guide]] and
+the [[file:../../src/js/table-view.d.ts][browser declarations]].
 
-* Findings and roadmap
+* Baseline findings and proposed roadmap
 
 ** 1. Emacs selection integrity
-
-The stage 1 candidate reconciles marks after each delta batch. See the
-[[file:../system-design/2026-12-16-source-layout-system-design.org::*Updating a marked table in Emacs][selection walkthrough]].
 
 At the baseline, a delta could remove a marked row from a client-side table
 and leave its ID in the mark list. =table-view-apply-delta= updated the rows

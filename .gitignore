@@ -9,6 +9,7 @@ eln-cache/
 
 # Native-window delivery: cabal build tree (vendored/ IS tracked)
 /src/haskell/dist-newstyle/
+/native-window/dist-newstyle/
 
 # Rust native backend build artifacts
 target/

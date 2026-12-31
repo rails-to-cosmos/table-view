@@ -3,11 +3,9 @@
 
 [[file:index.org][← Wiki index]] · contract: [[file:../SCHEMA.md][SCHEMA.md]] · glossary: [[file:../CONTEXT.md][CONTEXT.md]]
 
-A fourth delivery of the [[file:../CONTEXT.md::*Renderer][renderer]]: the table drawn in a terminal, no
-browser and no GUI.  Where [[file:native-window.org][native-window]] hosts the browser renderer, this is a
-genuine *second implementation* — a terminal cannot run =table-view.js=, so the
-renderer is written again against the same [[file:../SCHEMA.md][contract]].  It is what a headless
-box, an =ssh= session, or a boot console can show.
+This [[file:../CONTEXT.md][renderer]] prototype draws a table in a terminal
+against the [[file:../SCHEMA.md][shared contract]]. A headless computer,
+an =ssh= session or a boot console could use it.
 
 Status: *spiked, not yet in-repo.*  A brick + vty program was built under the
 ghcup toolchain and rendered a full-screen pebble table — header, per-row state
@@ -16,11 +14,10 @@ tmux/pty geometry.  This document is the design record for landing it here.
 
 * Why the terminal renderer is a rewrite
 
-The Emacs and web deliveries are each one file, hand-maintained, because each
-targets a runtime that already draws (redisplay; the DOM).  A terminal draws
-cells, so it needs its own renderer.  The gain is that the contract makes the
-two renderers answer alike: the [[file:../CONTEXT.md::*Vector][parity vectors]] a browser passes are the vectors
-the terminal must pass, so "written again" does not mean "free to differ".
+The Emacs delivery uses Emacs redisplay. The [[file:system-design/2026-12-16-typescript-renderer-system-design.org][browser build]]
+bundles the TypeScript modules into a script that draws through the DOM.
+The terminal prototype implements the same contract with terminal cells.
+Its conformance checks use the same [[file:../CONTEXT.md][parity vectors]].
 
 * Library
 
@@ -51,7 +48,7 @@ handle :: BrickEvent Name Delta -> EventM Name St ()   -- keys · pushed deltas
 
 * The producer seam
 
-Deltas arrive in-process: a producer thread computes [[file:../CONTEXT.md::*Delta][deltas]] and writes them to a
+Deltas arrive in-process: a producer thread computes [[file:../CONTEXT.md][deltas]] and writes them to a
 brick =BChan=; =handle= folds each into =St= the same way a key event mutates
 it.  No wire, no serialization — the terminal delivery and its producer share a
 runtime.  A file- or socket-fed producer is a later variant of the same fold.
@@ -60,9 +57,9 @@ runtime.  A file- or socket-fed producer is a later variant of the same fold.
 
 This is the delivery that most needs the [[file:../SCHEMA.md][contract]], being a fresh renderer:
 
-- It must declare and pass the =render= and =sort= [[file:../CONTEXT.md::*Capability][capabilities]] against
+- It must declare and pass the =render= and =sort= [[file:../CONTEXT.md][capabilities]] against
   =fixtures/parity/=, so a window computed here matches the reference byte-role
-  for byte-role (column order, delta indices count in the [[file:../CONTEXT.md::*Window][window]], nulls
+  for byte-role (column order, delta indices count in the [[file:../CONTEXT.md][window]], nulls
   ordering).
 - Keymap parity is a softer target: the terminal borrows Emacs/web bindings
   where a terminal has the key, and documents where it cannot.

@@ -1,31 +1,20 @@
-#+TITLE: Delivery plan — table-view state consistency
+#+TITLE: Delivery record — table-view state consistency
 #+OPTIONS: toc:2 num:nil
 
 [[file:../index.org][Wiki index]] · [[file:state-consistency.org][Repository review and baseline checks]]
 
 * Order and scope
 
-Deliver the eight stages in the order of the repository review. Each stage
-advances after independent review of its frozen candidate. GTK and Rust
-receive separate candidates within stage 5. The baseline is =68ee360=.
-
-| Stage | Acceptance |
-|-------+------------|
-| 1. Emacs selection | Client-side delta deletion and reset reconcile the marks and narrowed view against the final row set. Bulk targets agree with the resulting selection. Paged marks survive window changes and refresh when their IDs return. |
-| 2. Paging and source isolation | Emacs delivery owns the matching pending request and commits position on success. Browser reset seeds the new source's first request and ignores old-source completions. =Home= and =End= page turns request the corresponding data. |
-| 3. CI | Emacs, Rust, real Chromium and native GTK checks run in CI with a clear result for each exercised platform. |
-| 4. Indexed marks | Measure mark-heavy operations against the baseline. Verify membership, payload freshness and ordering across add, remove, prune and paging. |
-| 5. GTK and Rust | Exercise GTK failure, reload, shutdown and interval bounds. Independently verify common null semantics across Rust open, update and insert. |
-| 6. Browser modules | Keep the built script, global and CommonJS exports and the public declarations compatible. Exercise both browser and Node consumers. |
-| 7. Incremental render and widths | Verify incremental output against a fresh render and compare performance with a pinned baseline. |
-| 8. Wiki and hygiene | Verify the wiki map, cross-links, delivery paths and ignore rules for the old build tree. |
+The initiative delivered eight stages in the order of the repository
+review, starting from =68ee360=. Each stage used a frozen candidate for
+independent review. GTK and Rust were reviewed as separate increments.
 
 * First increment — Emacs selection integrity
 
 The [[file:../../tests/lisp/table-view-test.el][ERT regressions]] reproduced
 stale marks on client-side delete and reset at the baseline. They also cover
 reinsertion within a batch and retention of off-page marks after a paged
-reset. The candidate passes these checks in the 236-test ERT suite.
+reset. Bulk actions use the resulting marked rows.
 
 The [[file:../../src/lisp/table-view/table-view.el][Emacs renderer]] reconciles
 the selection before refreshing snapshots and rendering. The
@@ -34,44 +23,36 @@ traces deletion through the selection, visible rows and action dispatch.
 
 * Second increment — paging and source isolation
 
-The candidate serializes Emacs requests and commits browser page turns on
-delivery of a matching source frame. See the
+Emacs serializes requests and reports a busy notice for further paging,
+query and refresh commands while the producer fetches. Browser page turns
+commit on delivery of a matching source frame. See the
 [[file:../system-design/2026-12-16-source-layout-system-design.org::*Turning a producer-owned page in Emacs][Emacs walkthrough]]
 and the [[file:../web-renderer.org::*Remote page turns and source reset][browser walkthrough]].
 
-- For Emacs, exercise two successive page intents. If requests overlap,
-  deliver them in both orders. If requests are serialized, check which intent
-  is dispatched after the active request completes. Exercise offset and
-  keyset paging and check which rows, direction, position and point become
-  visible. Exercise failure and retry, including stale failure when requests
-  overlap. Cover synchronous delivery and existing producer usage alongside
-  the asynchronous path. Keep producer-owned ordering and the
-  successful-delivery commit point.
-- For the browser, reset from a remote page with a nonempty query and a
-  nondefault page size to a definition with different defaults. Assert the
-  new source request, abort signal and behavior when the old source delivers
-  again. Check =Home= and =End= from and within page edges in both directions,
-  at terminal boundaries, and through failure and retry. Keep local and
-  continuous navigation covered. Use real Chromium for DOM and keyboard
-  behavior.
+ERT covers offset and keyset navigation, positions after failed requests,
+and retries. The [[file:../../tests/js/remote-paging.cjs][Chromium paging suite]]
+covers reset-default requests, stale deliveries, page edges, delayed host
+delivery, subscriptions and edits that temporarily block page delivery.
 
 * Third increment — continuous integration
 
 The [[file:../guide.org::*Development][development guide]] records local
 commands for the Emacs release matrix, locked Rust tests and Chromium checks.
 The [[file:../native-window.org::*Haskell checks][native build and smoke test]]
-exercise the staged WebKitGTK delivery on Ubuntu 24.04 when its inputs change.
-The fallback Haskell build and Node renderer checks remain independent jobs.
+exercise the staged WebKitGTK delivery. GitHub Actions has separate jobs for
+the Emacs release matrix, Rust, Chromium, Haskell fallback, Node renderer
+and native GTK. The native job is scoped to its build inputs.
 The [[file:../native-window.org::*dist layout][native build walkthrough]]
 describes the system-first GIR lookup used during the build and lifecycle test.
 
 * Fourth increment — indexed Emacs marks
 
 The [[file:../system-design/2026-12-16-source-layout-system-design.org::*Updating a marked table in Emacs][selection walkthrough]]
-describes the ID index and the traversal order for bulk actions. Compare
-mark-all, marked-row retrieval, snapshot refresh and full rendering on
-the same 8,000-row table. Verify narrowing, page transitions, computed
-columns, and removal through unmark, deletion, delta and replacement.
+describes the ID index and traversal order for bulk actions. On the 8,000-row
+table, median mark-all time went from about 1,066 ms to 131 ms, and median
+marked-row retrieval went from 488 ms to 3.3 ms. Snapshot refresh and full
+rendering were measured on the same table. Those workloads include the
+whole operation under test.
 
 * Fifth increment — GTK feed and Rust null values
 
@@ -95,42 +76,40 @@ public declaration file, classic reload and CommonJS export behavior.
 * Seventh increment — incremental render and widths
 
 The [[file:../reviews/incremental-render.org::*Upserting rows with a shared ID][shared-ID walkthrough]]
-traces width invalidation after replacing several rows. Verify cached widths
-and rendered output against a fresh computation before measuring the
-streaming optimization.
+traces width invalidation after replacing several rows. The regression tests
+compare cached widths and rendered output with a fresh computation and a
+full redraw.
 
 The [[file:../reviews/incremental-render.org::*Streaming a single row][streaming walkthrough]]
 traces the single-row splice and holder counts through both a fitting edit
-and the loss of a column maximum. Compare append, below-maximum replacement,
-tied-maximum replacement, unique-maximum loss and deletion on the same
-starting rows. The list walk and column rescans remain visible in the
-workload measurements.
+and the loss of a column maximum. On the 2,000-row client-side workload,
+median uniform-width upsert time went from 3.2865 ms to 0.4265 ms and
+deletion went from 7.0218 ms to 3.1205 ms. The measurements compare the
+streaming implementation against the preceding duplicate-ID repair.
+Row lookup, list updates and redraws after geometry changes still scale
+with table size. Losing a unique maximum can rescan the affected column.
+
+* Eighth increment — wiki and build-tree hygiene
+
+The [[file:../index.org][wiki index]] links the current guides, build designs,
+proposals, reviews and the historical browser integration report. Git ignores
+the former =native-window/dist-newstyle/= build tree. Existing generated
+files can remain available for local use.
 
 * Verification and release
 
-Follow zero-bug-policy for each defect. The reviewer records the failing
-regression and test identity first. The implementer runs the same command
-after the repair and adds the neighboring suites and checks. Freeze the
-resulting source, tests and walkthroughs together. The reviewer independently
-reruns checks, verifies the walkthrough and records PASS or findings against
-that exact candidate.
+Defect repairs used a failing regression followed by the same check on the
+repaired candidate. Local checks covered the following.
 
-Record source and test line counts before and after each relevant change.
-Starting counts are 2,043 Lisp renderer lines and 2,446 ERT lines, 5,436
-TypeScript renderer lines and 487 public declaration lines. Measure mark-heavy
-and incremental rendering workloads against the same starting source and
-inputs. Retain the timing commands and distinguish an isolated lookup from
-end-to-end rendering. For browser work, compare =make web-perf= results on the
-same runtime and run the real Chromium detail and navigation checks.
+- Emacs byte compilation and warning-strict checks, and 253 ERT tests.
+- 17 locked Rust tests.
+- Reproducible browser bundle, declaration and export checks, the Node
+  renderer driver, the Chromium detail check and 19 Chromium paging tests.
+- Haskell style checks, the fallback build, and the native distribution,
+  smoke and lifecycle checks under Xvfb. The Ubuntu 24.04 container also
+  exercised the full native build and both checks with system-first GIR lookup.
 
-Run =make compile= and =make test= for Lisp. Regenerate the browser script
-with =make web-build= and verify it with =make web-check= for TypeScript
-changes. Run Rust tests for crate changes. Run =make style-check=, the Cabal
-fallback build, and the real GTK build and smoke checks for the native host.
-Record any missing platform evidence before approval.
-
-Record user-visible changes in the changelog and use the repository's
-=make bump-version= with the agreed Lisp release increment. Version the
-standalone Rust crate independently. Include the release files and any
-generated deliverable in exact candidate review. Confirm applicable build
-and package checks before publishing.
+The evidence above comes from local and container runs. The configured
+GitHub Actions jobs provide separate hosted results. The
+[[file:../../CHANGELOG.md][changelog]] records the release revisions for
+Emacs, the standalone Rust accelerator and the native window.
