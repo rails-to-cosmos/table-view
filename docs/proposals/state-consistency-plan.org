@@ -34,6 +34,11 @@ traces deletion through the selection, visible rows and action dispatch.
 
 * Second increment — paging and source isolation
 
+The candidate serializes Emacs requests and commits browser page turns on
+delivery of a matching source frame. See the
+[[file:../system-design/2026-12-16-source-layout-system-design.org::*Turning a producer-owned page in Emacs][Emacs walkthrough]]
+and the [[file:../web-renderer.org::*Remote page turns and source reset][browser walkthrough]].
+
 - For Emacs, exercise two successive page intents. If requests overlap,
   deliver them in both orders. If requests are serialized, check which intent
   is dispatched after the active request completes. Exercise offset and

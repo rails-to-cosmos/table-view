@@ -293,6 +293,12 @@ fetch (synchronously /or/ asynchronously) and deliver the page with
 See [[file:../examples/paginate.el][=examples/paginate.el=]] for a complete runnable demo
 over a fake in-memory producer.
 
+While a request is loading, the renderer declines the paging keys, filter
+and sort commands, =table-view-set-sort=, =table-view-refresh= and
+=revert-buffer=. Deliver one success or failure for each request. When the
+hint reports a fetch error, retry the page turn or invoke =revert-buffer= to
+refresh the visible page.
+
 * Org links
 :PROPERTIES:
 :CUSTOM_ID: org-links

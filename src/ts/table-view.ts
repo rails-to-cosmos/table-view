@@ -39,7 +39,12 @@ type RowText = { search: string, len: number[], cells: string[] };
 type Token = TableViewToken;
 type CellEditKind = "cell" | "header";
 type RendererCommand = TableViewCommand | (Omit<Exclude<TableViewCommand, string>, "key"> & { key: null });
-type RendererController = TableViewController & { dispatch(command: RendererCommand): TableViewCommandResult };
+type PageTurn = { page: number; commit(): void; land(): void };
+type RendererController = TableViewController & {
+  dispatch(command: RendererCommand): TableViewCommandResult;
+  read(turn?: PageTurn): Promise<void>;
+  startSource(): void;
+};
 
 /*! Generated script. Edit src/ts/table-view.ts and run make web-build. */
 /*
@@ -1635,18 +1640,19 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
   }
 
   /** One table policy over the renderer's authoritative interaction state. */
-  function createController(a: TableViewControllerAdapter, initial: TableViewDefinition, services?: TableViewWidgetHost): RendererController {
+  function createController(a: TableViewControllerAdapter, initial: TableViewDefinition, services?: TableViewWidgetHost, managePageReads = false): RendererController {
     let definition = initial;
     const host = services || {};
     let closed = false, suspended = false, loading = false, resyncing = false, generation = 0, epoch = 0;
     let revision: TableViewRevision|null = initial.source.revision ?? null;
     let source: AbortController|null = null;
     let unsubscribe: void|(() => void);
+    let pendingTurn: PageTurn|undefined;
     type Job = { controller: AbortController; result: Promise<TableViewActionResult | void> | null; confirming?: boolean };
     const jobs = new Map<string, Job>();
     let draft: null | {row: TableViewRow & {cells: Record<string, Cell>}; basis: unknown; initialColumn?: string} = null;
     let deferredRestore: TableViewSnapshot|null = null;
-    let blockedFrame: TableViewDataFrame|null = null;
+    let blockedFrame: {frame: TableViewDataFrame; turn?: PageTurn; sourceEpoch?: number}|null = null;
     let error = "", sourceError = "";
     let editSession: (Pick<TableViewFrozenEdit, "id" | "key" | "raw" | "row"> & { contract: TableViewColumnEditor; basis: unknown }) | null = null;
     let matchTexts: WeakMap<TableViewRow, string> = new WeakMap();
@@ -1699,7 +1705,13 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       return !!next && !!after && (before?.kind || "text") === (after.kind || "text")
         && before?.id === after.id && !!before?.when === !!after.when && !!before?.capture === !!after.capture && !!before?.commit === !!after.commit && !!before?.cancel === !!after.cancel;
     }
-    function update(frame: TableViewDataFrame): TableViewUpdateResult {
+    function takeBlockedFrame() {
+      const waiting = blockedFrame;
+      blockedFrame = null;
+      if (waiting?.turn === pendingTurn) pendingTurn = undefined;
+      return waiting;
+    }
+    function update(frame: TableViewDataFrame, turn?: PageTurn, sourceEpoch?: number): TableViewUpdateResult {
       if (closed) return {ok: false, reason: "destroyed"};
       if (frame.kind === "producer") {
         if (!draft) return {ok: false, reason: "definition"};
@@ -1721,7 +1733,15 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       if (frame.kind === "snapshot" && typeof frame.revision === "number" && typeof revision === "number" && frame.revision < revision) return {ok: false, reason: "basis"};
       if (frame.kind === "patch" && frame.base !== revision) {
         reportSource("table update has a stale source basis");
-        if (!resyncing) { resyncing = true; Promise.resolve().then(() => read()); }
+        if (!resyncing) {
+          resyncing = true;
+          const basisEpoch = epoch;
+          Promise.resolve().then(() => {
+            if (basisEpoch !== epoch) return;
+            pendingTurn = undefined;
+            read(turn);
+          });
+        }
         return {ok: false, reason: "basis"};
       }
       if (frame.kind === "snapshot" && frame.columns && !schemaAllows(frame.columns)) return {ok: false, reason: "dirty-schema"};
@@ -1735,14 +1755,16 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
           else if (op.op === "delete") ids.splice(op.index, 1);
         }
         if (!ids.includes(editing.id)) {
-          blockedFrame = frame;
+          blockedFrame = {frame, turn, sourceEpoch};
           report("the edited Row is absent from the new source; finish or cancel its draft first", true);
           return {ok: false, reason: "dirty-row"};
         }
       }
-      blockedFrame = null;
+      takeBlockedFrame();
+      if (turn === pendingTurn) pendingTurn = undefined;
       if (frame.kind === "snapshot" && frame.actions) definition = Object.assign({}, definition, {actions: frame.actions});
       matchTexts = new WeakMap();
+      turn?.commit();
       a.apply(frame);
       // A snapshot can request landing at the top after a new query.
       if (frame.kind === "snapshot" && frame.land === "first") {
@@ -1750,6 +1772,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
         if (first) a.select(first.id, a.point().col ?? undefined);
       }
       if (definition.filter?.kind === "match") filterInput(a.query(), false);
+      turn?.land();
       if (!a.point().id) a.move(1);
       if (frame.kind === "snapshot") { resyncing = false; if (sourceError) { sourceError = ""; a.status(error); } }
       revision = frame.revision ?? revision;
@@ -1761,29 +1784,62 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       changed();
       return {ok: true};
     }
-    async function read() {
+    function stopSource() {
+      const previous = source;
+      const cleanup = unsubscribe;
+      source = null;
+      unsubscribe = undefined;
+      pendingTurn = undefined;
+      loading = false;
+      if (blockedFrame?.sourceEpoch !== undefined) blockedFrame = null;
+      previous?.abort();
+      cleanup?.();
+    }
+    function startSource() {
+      const startingEpoch = epoch;
+      Promise.resolve().then(() => { if (startingEpoch === epoch) read(); });
+    }
+    async function read(turn?: PageTurn) {
       if (closed || definition.source.kind !== "remote") return;
+      if (turn && pendingTurn?.page === turn.page) return;
       const reading = definition.source;
       const ownEpoch = ++epoch;
-      source?.abort();
-      if (unsubscribe) unsubscribe();
-      unsubscribe = undefined;
-      source = new AbortController();
-      const controller = source;
-      loading = !!reading.read; changed();
+      stopSource();
+      if (closed || ownEpoch !== epoch) return;
+      const controller = source = new AbortController();
+      pendingTurn = turn;
       const snap = a.snapshot();
-      const request = {query: a.query(), sort: snap.sort, page: snap.page, pageSize: a.pageSize ? a.pageSize() : definition.presentation?.pageSize || 0, epoch: ownEpoch};
+      const request = {query: a.query(), sort: snap.sort, page: turn?.page ?? snap.page, pageSize: a.pageSize ? a.pageSize() : definition.presentation?.pageSize || 0, epoch: ownEpoch};
       const current = () => !closed && ownEpoch === epoch && !controller.signal.aborted;
+      let failedTurn = false;
       const receive = (frame: TableViewDataFrame) => {
-        if (!current()) return;
-        return delivered(() => { if (current()) update(frame); });
+        if (!current() || failedTurn) return;
+        return delivered(() => {
+          if (!current() || failedTurn) return;
+          const landing = frame.kind === "producer" ? undefined : pendingTurn;
+          const result = update(frame, landing, ownEpoch);
+          if (!result.ok && result.reason !== "dirty-row" && !reading.subscribe &&
+              landing && current() && pendingTurn === landing) pendingTurn = undefined;
+        });
       };
+      loading = !!reading.read; changed();
+      if (!current()) return;
       try {
-        if (reading.subscribe) unsubscribe = reading.subscribe(request, receive, controller.signal);
+        const cleanup = reading.subscribe?.(request, receive, controller.signal);
+        if (!current()) { cleanup?.(); return; }
+        unsubscribe = cleanup;
         // A remote read may omit its frame when the renderer already has the latest rows.
-        if (reading.read) { const frame = await reading.read(request, controller.signal); if (frame) await receive(frame); }
+        if (reading.read) {
+          const frame = await reading.read(request, controller.signal);
+          if (frame) await receive(frame);
+          else if (current() && !reading.subscribe) pendingTurn = undefined;
+        }
       } catch (failure) {
-        if (current()) await delivered(() => reportSource(failure instanceof Error ? failure.message : String(failure)));
+        if (current()) {
+          failedTurn = !!pendingTurn;
+          pendingTurn = undefined;
+          await delivered(() => { if (current()) reportSource(failure instanceof Error ? failure.message : String(failure)); });
+        }
       } finally { if (current()) { loading = false; changed(); } }
     }
     function matchRows(rows: readonly Row[]): Row[] {
@@ -2047,7 +2103,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
           if (draft) { draft.row.refused = answer.error || "edit failed"; a.putProducer(draft.row); }
           report(answer.error || "edit failed", true); return answer;
         }
-        blockedFrame = null;
+        takeBlockedFrame();
         if (creating) { draft = null; a.closeEditor(); a.putProducer(null); }
         else {
           a.closeEditor();
@@ -2086,7 +2142,9 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
         else if (previous?.contract.cancel && editing) previous.contract.cancel(Object.freeze({id: editing.id, key: editing.key,
           value: editing.value, raw: previous.raw, row: previous.row, basis: previous.basis}));
       } catch (failure) { if (!closed) report(failure instanceof Error ? failure.message : String(failure), true); }
-      if (blockedFrame) { const waiting = blockedFrame; blockedFrame = null; update(waiting); }
+      const waiting = takeBlockedFrame();
+      if (waiting && (waiting.sourceEpoch === undefined || waiting.sourceEpoch === epoch))
+        update(waiting.frame, waiting.turn, waiting.sourceEpoch);
       changed(); return handled();
     }
     function editorKey(event: KeyboardEvent) {
@@ -2165,7 +2223,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       }
       if (type === "page-next" || type === "page-previous") {
         if (!a.page?.(type === "page-next" ? 1 : -1)) return fail("page");
-        changed(); read(); return handled();
+        changed(); if (!managePageReads) read(); return handled();
       }
       if (type === "first" || type === "last") { a.edge?.(type === "last"); changed(); return handled(); }
       if (type === "sort") { const key = cmd.column || (point.col === null ? "" : a.columns()[point.col]?.key); if (!key || !a.sort(key)) return fail("column"); changed(); read(); return handled(); }
@@ -2240,19 +2298,21 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
     function reset(next: TableViewDefinition): TableViewUpdateResult {
       if (closed) return {ok: false, reason: "destroyed"};
       if (draft || a.editor() || jobs.size) return {ok: false, reason: "dirty-schema"};
-      source?.abort(); if (unsubscribe) unsubscribe(); epoch++;
+      epoch++;
+      stopSource();
+      blockedFrame = null; deferredRestore = null; resyncing = false;
       definition = next; revision = next.source.revision ?? null; error = ""; sourceError = ""; matchTexts = new WeakMap();
-      a.configure(next); changed();
+      a.configure(next); a.status(""); changed();
       if (next.initialFocus === "filter") a.openFilter(true); else { a.closeFilter(); if (active() && next.initialFocus !== "none") a.focus("rows"); }
       read(); return {ok: true};
     }
     return {
-      dispatch: command, update, reset, state: stateValue, moveDraft, snapshot, restore, changed: () => changed(true), read, canEdit, editorOpened, editorClosed, filterInput, filterKey, matchRows, editorKey, commit, producer: producerValue, leaveState,
+      dispatch: command, update: frame => update(frame), reset, state: stateValue, moveDraft, snapshot, restore, changed: () => changed(true), read, startSource, canEdit, editorOpened, editorClosed, filterInput, filterKey, matchRows, editorKey, commit, producer: producerValue, leaveState,
       focus(target = "rows") { if (active()) a.focus(target); },
       suspend() { if (suspended) return; suspended = true; a.suspend(true); changed(); },
       resume() { if (!suspended) return; suspended = false; a.suspend(false); changed(); },
-      start() { if (definition.filter?.kind === "match") filterInput(a.query(), false); if (!a.point().id) { const first = dataRows()[0]; if (first) a.select(first.id); } if (definition.initialFocus === "filter") a.openFilter(true); else if (active() && definition.initialFocus !== "none") a.focus("rows"); Promise.resolve().then(read); },
-      destroy() { if (closed) return; closed = true; editSession = null; epoch++; source?.abort(); if (unsubscribe) unsubscribe(); for (const job of jobs.values()) job.controller.abort(); jobs.clear(); },
+      start() { if (definition.filter?.kind === "match") filterInput(a.query(), false); if (!a.point().id) { const first = dataRows()[0]; if (first) a.select(first.id); } if (definition.initialFocus === "filter") a.openFilter(true); else if (active() && definition.initialFocus !== "none") a.focus("rows"); startSource(); },
+      destroy() { if (closed) return; closed = true; editSession = null; epoch++; stopSource(); for (const job of jobs.values()) job.controller.abort(); jobs.clear(); },
     };
   }
 
@@ -2320,8 +2380,11 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
     // Only the checkbox gutter affects column indices. Flags use an edge on the first cell.
     const chrome = markGutter ? 1 : 0;
     let wrapRows = o.wrapRows === true;
-    const requestedPageSize = Math.max(0, Math.trunc(Number(o.pageSize) || 0));
-    const pageSize = wrapRows ? Math.min(requestedPageSize || 64, 64) : requestedPageSize;
+    function effectivePageSize(requested: number|undefined) {
+      const size = Math.max(0, Math.trunc(Number(requested) || 0));
+      return wrapRows ? Math.min(size || 64, 64) : size;
+    }
+    let pageSize = effectivePageSize(o.pageSize);
     let page = 0;
     let sourceTotal: number|null = null;
     const remotePaging = () => definition?.source.kind === "remote" && !!definition.source.paging;
@@ -3596,18 +3659,30 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       const at = Math.max(0, Math.min(pages - 1, to));
       if (at === page && !continuous) return false;
       const col = state.selCol;
+      if (remotePaging()) {
+        readSource({
+          page: at,
+          commit: () => { continuous = false; page = at; },
+          land: () => landPage(land, col, false),
+        });
+        return true;
+      }
       continuous = false;
       page = at;
+      landPage(land, col);
+      return true;
+    }
+
+    function landPage(land: "first"|"last", col: number|null, forceRender = true) {
       // A producer can empty the list while continuous scrolling is in flight.
       const rows = paged();
-      if (!rows.length) { renderRows(true); return true; }
+      if (!rows.length) { renderRows(forceRender); return; }
       const first = land === "first";
       scroll.scrollTop = first ? 0 : maxScroll(scroll.clientHeight || 0);
       easing = false;
       selAt = first ? -1 : rows.length;
-      renderRows(true);
+      renderRows(forceRender);
       selectRow(rows[first ? 0 : rows.length - 1].id, col ?? undefined);
-      return true;
     }
 
     function selectStep(step: number): boolean {
@@ -3621,9 +3696,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       const next = standingFrom(rows, from, dir);
       if (next !== -1) return selectRow(rows[next].id, col ?? undefined);
       if (remotePaging()) {
-        const moved = turnTo(page + dir, dir > 0 ? "first" : "last");
-        if (moved) readSource();
-        return moved;
+        return turnTo(page + dir, dir > 0 ? "first" : "last");
       }
       if (!pageSize || continuous) return false;         // the true end of the set
       if (variableRows()) return turnTo(page + dir, dir > 0 ? "first" : "last");
@@ -4910,7 +4983,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
     const snapshotWidget = () => controller ? controller.snapshot() : renderSnapshot();
     const restoreWidget = (kept: TableViewSnapshot): TableViewUpdateResult => controller ? controller.restore(kept) : {ok: false, reason: "definition"};
     const leaveState = () => controller ? controller.leaveState() : cellEdit ? "dirty" : "clean";
-    const readSource = () => controller?.read();
+    const readSource = (turn?: PageTurn) => controller?.read(turn);
     const editorKey = (event: KeyboardEvent) => controller?.editorKey(event) || false;
     const commitWidgetEdit = () => controller?.commit();
     function cellContext(row: Row, column: Column): TableViewCellContext {
@@ -4973,16 +5046,21 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       }
     }
     function configureRender(next: TableViewDefinition) {
+      if (debounce) { clearTimeout(debounce); debounce = 0; }
+      closeAc();
       definition = next;
+      page = 0;
+      continuous = false;
       sourceTotal = null;
       marks = !!next.marks; flags = !!next.flaggedAction;
       wrapRows = !!next.layout?.wrapRows;
+      pageSize = effectivePageSize(restoreOptions?.pageSize ?? next.presentation?.pageSize);
       o.icons = restoreOptions?.icons ?? next.presentation?.icons;
       root.classList.toggle("tv-persistent-filter", !!(restoreOptions?.persistentFilter ?? next.presentation?.persistentFilter));
       if (next.source.kind === "remote") o.onFilter = () => readSource();
       else delete o.onFilter;
       api.setView(definitionView(next));
-      if (next.filter?.initialQuery || next.presentation?.initialQuery) seedQuery((next.filter?.initialQuery || next.presentation?.initialQuery)!);
+      seedQuery(next.filter?.initialQuery || next.presentation?.initialQuery || "");
       clearTexts(); dropSorted(); renderRows(true);
       const first = api.getVisible().find(standing); if (first) api.select(first.id);
     }
@@ -5079,6 +5157,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
           const rows = shownRows().filter(standing), row = last ? rows[rows.length - 1] : rows[0];
           if (!row) return false;
           if (state.selected === row.id && pageSize && !continuous && turnTo(cursorPage() + (last ? 1 : -1), last ? "last" : "first")) {
+            if (remotePaging()) return true;
             const turned = shownRows().filter(standing), end = last ? turned[turned.length - 1] : turned[0];
             return !!end && selectRow(end.id, state.selCol ?? undefined);
           }
@@ -5088,7 +5167,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
         focus: target => { if (target === "filter") openFilter({narrow: true}); else if (target === "editor" && cellEdit) cellEdit.input.focus(); else { input.blur(); root.focus(); } },
         suspend: on => { suspended = on; if (!legacy) root.inert = on; }, status: message => api.setFooterStatus(message),
       };
-      controller = createController(adapter, configured, nativeHost);
+      controller = createController(adapter, configured, nativeHost, true);
     }
 
     api = {
@@ -5425,7 +5504,7 @@ type RendererController = TableViewController & { dispatch(command: RendererComm
       else if (definition.initialFocus === "filter") openFilter({narrow: true});
       else if (!state.selected) { const first = api.getVisible().find(standing); if (first) api.select(first.id); }
       if (definition.initialFocus !== "filter" && definition.initialFocus !== "none" && !restoreOptions?.restore && activeWidget()) root.focus();
-      Promise.resolve().then(() => readSource());
+      controller!.startSource();
     }
     return api;
   }

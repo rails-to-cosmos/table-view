@@ -50,6 +50,21 @@ The [[file:../../tests/lisp/table-view-test.el][ERT suite]] covers deletion,
 reset, reinsertion and paged marks. See the [[file:../proposals/state-consistency-plan.org][delivery plan]]
 and [[file:../reviews/incremental-render.org][incremental rendering invariants]].
 
+* Turning a producer-owned page in Emacs
+
+Press =>= while viewing the first page. Emacs shows =loading…= and
+holds the current rows and page position while the producer fetches the
+next window. An attempt to page again, replace the query or refresh during
+that time reports that the current request must finish. The producer's
+delivery uses the pending landing and commits the offset or keyset cursor,
+direction and counts together with the new rows.
+
+If the producer reports a failure or signals an error during the fetch,
+Emacs shows the error and releases the pending request. The rows and page
+position stay visible. Press =>= again to retry the page turn, or use
+=revert-buffer= to fetch the committed page. See the
+[[file:../guide.org::*Server-side pagination][producer API and example]].
+
 * Verification
 
 Run =make check= for compilation, type checks and ERT, then

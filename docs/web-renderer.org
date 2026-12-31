@@ -9,6 +9,24 @@ Treat the embedded CSS, including its comments, as code during prose edits.
 
 See the [[file:proposals/state-consistency.org][state consistency review]] for remote paging and source reset findings.
 
+* Remote page turns and source reset
+
+With two rows per remote page, select row 1 at the end of the first page
+and press =End=. The renderer requests zero-based page 1. It keeps the
+first page visible while the request runs, then shows rows 2 and 3 and
+lands on row 3 when the matching frame arrives. The pager controls and
+public page methods use the same source path, with adjacent-edge landing.
+If the read fails, the user can press =End= again from the current page
+to retry that same request.
+
+When a host resets the widget to a new definition, the renderer aborts the
+previous read and removes its subscription. The first request for the new
+source uses page zero, the new initial query, and the new effective page
+size, including the wrapped-row cap. Deliveries queued under the old source
+epoch cannot replace the new rows or report errors in the new view.
+The [[file:../tests/js/remote-paging.cjs][Chromium paging suite]] checks both
+flows and exercises local continuous navigation.
+
 * Wrapped row details
 
 A browser column declaring =detail: true= appears below its row's main cells,

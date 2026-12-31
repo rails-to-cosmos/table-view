@@ -1543,13 +1543,14 @@
         document.head.appendChild(el);
     }
     /** One table policy over the renderer's authoritative interaction state. */
-    function createController(a, initial, services) {
+    function createController(a, initial, services, managePageReads = false) {
         let definition = initial;
         const host = services || {};
         let closed = false, suspended = false, loading = false, resyncing = false, generation = 0, epoch = 0;
         let revision = initial.source.revision ?? null;
         let source = null;
         let unsubscribe;
+        let pendingTurn;
         const jobs = new Map();
         let draft = null;
         let deferredRestore = null;
@@ -1617,7 +1618,14 @@
             return !!next && !!after && (before?.kind || "text") === (after.kind || "text")
                 && before?.id === after.id && !!before?.when === !!after.when && !!before?.capture === !!after.capture && !!before?.commit === !!after.commit && !!before?.cancel === !!after.cancel;
         }
-        function update(frame) {
+        function takeBlockedFrame() {
+            const waiting = blockedFrame;
+            blockedFrame = null;
+            if (waiting?.turn === pendingTurn)
+                pendingTurn = undefined;
+            return waiting;
+        }
+        function update(frame, turn, sourceEpoch) {
             if (closed)
                 return { ok: false, reason: "destroyed" };
             if (frame.kind === "producer") {
@@ -1654,7 +1662,13 @@
                 reportSource("table update has a stale source basis");
                 if (!resyncing) {
                     resyncing = true;
-                    Promise.resolve().then(() => read());
+                    const basisEpoch = epoch;
+                    Promise.resolve().then(() => {
+                        if (basisEpoch !== epoch)
+                            return;
+                        pendingTurn = undefined;
+                        read(turn);
+                    });
                 }
                 return { ok: false, reason: "basis" };
             }
@@ -1677,15 +1691,18 @@
                             ids.splice(op.index, 1);
                     }
                 if (!ids.includes(editing.id)) {
-                    blockedFrame = frame;
+                    blockedFrame = { frame, turn, sourceEpoch };
                     report("the edited Row is absent from the new source; finish or cancel its draft first", true);
                     return { ok: false, reason: "dirty-row" };
                 }
             }
-            blockedFrame = null;
+            takeBlockedFrame();
+            if (turn === pendingTurn)
+                pendingTurn = undefined;
             if (frame.kind === "snapshot" && frame.actions)
                 definition = Object.assign({}, definition, { actions: frame.actions });
             matchTexts = new WeakMap();
+            turn?.commit();
             a.apply(frame);
             // A snapshot can request landing at the top after a new query.
             if (frame.kind === "snapshot" && frame.land === "first") {
@@ -1695,6 +1712,7 @@
             }
             if (definition.filter?.kind === "match")
                 filterInput(a.query(), false);
+            turn?.land();
             if (!a.point().id)
                 a.move(1);
             if (frame.kind === "snapshot") {
@@ -1713,41 +1731,79 @@
             changed();
             return { ok: true };
         }
-        async function read() {
+        function stopSource() {
+            const previous = source;
+            const cleanup = unsubscribe;
+            source = null;
+            unsubscribe = undefined;
+            pendingTurn = undefined;
+            loading = false;
+            if (blockedFrame?.sourceEpoch !== undefined)
+                blockedFrame = null;
+            previous?.abort();
+            cleanup?.();
+        }
+        function startSource() {
+            const startingEpoch = epoch;
+            Promise.resolve().then(() => { if (startingEpoch === epoch)
+                read(); });
+        }
+        async function read(turn) {
             if (closed || definition.source.kind !== "remote")
+                return;
+            if (turn && pendingTurn?.page === turn.page)
                 return;
             const reading = definition.source;
             const ownEpoch = ++epoch;
-            source?.abort();
-            if (unsubscribe)
-                unsubscribe();
-            unsubscribe = undefined;
-            source = new AbortController();
-            const controller = source;
+            stopSource();
+            if (closed || ownEpoch !== epoch)
+                return;
+            const controller = source = new AbortController();
+            pendingTurn = turn;
+            const snap = a.snapshot();
+            const request = { query: a.query(), sort: snap.sort, page: turn?.page ?? snap.page, pageSize: a.pageSize ? a.pageSize() : definition.presentation?.pageSize || 0, epoch: ownEpoch };
+            const current = () => !closed && ownEpoch === epoch && !controller.signal.aborted;
+            let failedTurn = false;
+            const receive = (frame) => {
+                if (!current() || failedTurn)
+                    return;
+                return delivered(() => {
+                    if (!current() || failedTurn)
+                        return;
+                    const landing = frame.kind === "producer" ? undefined : pendingTurn;
+                    const result = update(frame, landing, ownEpoch);
+                    if (!result.ok && result.reason !== "dirty-row" && !reading.subscribe &&
+                        landing && current() && pendingTurn === landing)
+                        pendingTurn = undefined;
+                });
+            };
             loading = !!reading.read;
             changed();
-            const snap = a.snapshot();
-            const request = { query: a.query(), sort: snap.sort, page: snap.page, pageSize: a.pageSize ? a.pageSize() : definition.presentation?.pageSize || 0, epoch: ownEpoch };
-            const current = () => !closed && ownEpoch === epoch && !controller.signal.aborted;
-            const receive = (frame) => {
-                if (!current())
-                    return;
-                return delivered(() => { if (current())
-                    update(frame); });
-            };
+            if (!current())
+                return;
             try {
-                if (reading.subscribe)
-                    unsubscribe = reading.subscribe(request, receive, controller.signal);
+                const cleanup = reading.subscribe?.(request, receive, controller.signal);
+                if (!current()) {
+                    cleanup?.();
+                    return;
+                }
+                unsubscribe = cleanup;
                 // A remote read may omit its frame when the renderer already has the latest rows.
                 if (reading.read) {
                     const frame = await reading.read(request, controller.signal);
                     if (frame)
                         await receive(frame);
+                    else if (current() && !reading.subscribe)
+                        pendingTurn = undefined;
                 }
             }
             catch (failure) {
-                if (current())
-                    await delivered(() => reportSource(failure instanceof Error ? failure.message : String(failure)));
+                if (current()) {
+                    failedTurn = !!pendingTurn;
+                    pendingTurn = undefined;
+                    await delivered(() => { if (current())
+                        reportSource(failure instanceof Error ? failure.message : String(failure)); });
+                }
             }
             finally {
                 if (current()) {
@@ -2126,7 +2182,7 @@
                     report(answer.error || "edit failed", true);
                     return answer;
                 }
-                blockedFrame = null;
+                takeBlockedFrame();
                 if (creating) {
                     draft = null;
                     a.closeEditor();
@@ -2193,11 +2249,9 @@
                 if (!closed)
                     report(failure instanceof Error ? failure.message : String(failure), true);
             }
-            if (blockedFrame) {
-                const waiting = blockedFrame;
-                blockedFrame = null;
-                update(waiting);
-            }
+            const waiting = takeBlockedFrame();
+            if (waiting && (waiting.sourceEpoch === undefined || waiting.sourceEpoch === epoch))
+                update(waiting.frame, waiting.turn, waiting.sourceEpoch);
             changed();
             return handled();
         }
@@ -2326,7 +2380,8 @@
                 if (!a.page?.(type === "page-next" ? 1 : -1))
                     return fail("page");
                 changed();
-                read();
+                if (!managePageReads)
+                    read();
                 return handled();
             }
             if (type === "first" || type === "last") {
@@ -2464,16 +2519,18 @@
                 return { ok: false, reason: "destroyed" };
             if (draft || a.editor() || jobs.size)
                 return { ok: false, reason: "dirty-schema" };
-            source?.abort();
-            if (unsubscribe)
-                unsubscribe();
             epoch++;
+            stopSource();
+            blockedFrame = null;
+            deferredRestore = null;
+            resyncing = false;
             definition = next;
             revision = next.source.revision ?? null;
             error = "";
             sourceError = "";
             matchTexts = new WeakMap();
             a.configure(next);
+            a.status("");
             changed();
             if (next.initialFocus === "filter")
                 a.openFilter(true);
@@ -2486,7 +2543,7 @@
             return { ok: true };
         }
         return {
-            dispatch: command, update, reset, state: stateValue, moveDraft, snapshot, restore, changed: () => changed(true), read, canEdit, editorOpened, editorClosed, filterInput, filterKey, matchRows, editorKey, commit, producer: producerValue, leaveState,
+            dispatch: command, update: frame => update(frame), reset, state: stateValue, moveDraft, snapshot, restore, changed: () => changed(true), read, startSource, canEdit, editorOpened, editorClosed, filterInput, filterKey, matchRows, editorKey, commit, producer: producerValue, leaveState,
             focus(target = "rows") { if (active())
                 a.focus(target); },
             suspend() { if (suspended)
@@ -2501,10 +2558,9 @@
             } if (definition.initialFocus === "filter")
                 a.openFilter(true);
             else if (active() && definition.initialFocus !== "none")
-                a.focus("rows"); Promise.resolve().then(read); },
+                a.focus("rows"); startSource(); },
             destroy() { if (closed)
-                return; closed = true; editSession = null; epoch++; source?.abort(); if (unsubscribe)
-                unsubscribe(); for (const job of jobs.values())
+                return; closed = true; editSession = null; epoch++; stopSource(); for (const job of jobs.values())
                 job.controller.abort(); jobs.clear(); },
         };
     }
@@ -2574,8 +2630,11 @@
         // Only the checkbox gutter affects column indices. Flags use an edge on the first cell.
         const chrome = markGutter ? 1 : 0;
         let wrapRows = o.wrapRows === true;
-        const requestedPageSize = Math.max(0, Math.trunc(Number(o.pageSize) || 0));
-        const pageSize = wrapRows ? Math.min(requestedPageSize || 64, 64) : requestedPageSize;
+        function effectivePageSize(requested) {
+            const size = Math.max(0, Math.trunc(Number(requested) || 0));
+            return wrapRows ? Math.min(size || 64, 64) : size;
+        }
+        let pageSize = effectivePageSize(o.pageSize);
         let page = 0;
         let sourceTotal = null;
         const remotePaging = () => definition?.source.kind === "remote" && !!definition.source.paging;
@@ -3927,21 +3986,32 @@
             if (at === page && !continuous)
                 return false;
             const col = state.selCol;
+            if (remotePaging()) {
+                readSource({
+                    page: at,
+                    commit: () => { continuous = false; page = at; },
+                    land: () => landPage(land, col, false),
+                });
+                return true;
+            }
             continuous = false;
             page = at;
+            landPage(land, col);
+            return true;
+        }
+        function landPage(land, col, forceRender = true) {
             // A producer can empty the list while continuous scrolling is in flight.
             const rows = paged();
             if (!rows.length) {
-                renderRows(true);
-                return true;
+                renderRows(forceRender);
+                return;
             }
             const first = land === "first";
             scroll.scrollTop = first ? 0 : maxScroll(scroll.clientHeight || 0);
             easing = false;
             selAt = first ? -1 : rows.length;
-            renderRows(true);
+            renderRows(forceRender);
             selectRow(rows[first ? 0 : rows.length - 1].id, col ?? undefined);
-            return true;
         }
         function selectStep(step) {
             let rows = paged();
@@ -3956,10 +4026,7 @@
             if (next !== -1)
                 return selectRow(rows[next].id, col ?? undefined);
             if (remotePaging()) {
-                const moved = turnTo(page + dir, dir > 0 ? "first" : "last");
-                if (moved)
-                    readSource();
-                return moved;
+                return turnTo(page + dir, dir > 0 ? "first" : "last");
             }
             if (!pageSize || continuous)
                 return false; // the true end of the set
@@ -5437,7 +5504,7 @@
         const snapshotWidget = () => controller ? controller.snapshot() : renderSnapshot();
         const restoreWidget = (kept) => controller ? controller.restore(kept) : { ok: false, reason: "definition" };
         const leaveState = () => controller ? controller.leaveState() : cellEdit ? "dirty" : "clean";
-        const readSource = () => controller?.read();
+        const readSource = (turn) => controller?.read(turn);
         const editorKey = (event) => controller?.editorKey(event) || false;
         const commitWidgetEdit = () => controller?.commit();
         function cellContext(row, column) {
@@ -5527,11 +5594,19 @@
             }
         }
         function configureRender(next) {
+            if (debounce) {
+                clearTimeout(debounce);
+                debounce = 0;
+            }
+            closeAc();
             definition = next;
+            page = 0;
+            continuous = false;
             sourceTotal = null;
             marks = !!next.marks;
             flags = !!next.flaggedAction;
             wrapRows = !!next.layout?.wrapRows;
+            pageSize = effectivePageSize(restoreOptions?.pageSize ?? next.presentation?.pageSize);
             o.icons = restoreOptions?.icons ?? next.presentation?.icons;
             root.classList.toggle("tv-persistent-filter", !!(restoreOptions?.persistentFilter ?? next.presentation?.persistentFilter));
             if (next.source.kind === "remote")
@@ -5539,8 +5614,7 @@
             else
                 delete o.onFilter;
             api.setView(definitionView(next));
-            if (next.filter?.initialQuery || next.presentation?.initialQuery)
-                seedQuery((next.filter?.initialQuery || next.presentation?.initialQuery));
+            seedQuery(next.filter?.initialQuery || next.presentation?.initialQuery || "");
             clearTexts();
             dropSorted();
             renderRows(true);
@@ -5681,6 +5755,8 @@
                     if (!row)
                         return false;
                     if (state.selected === row.id && pageSize && !continuous && turnTo(cursorPage() + (last ? 1 : -1), last ? "last" : "first")) {
+                        if (remotePaging())
+                            return true;
                         const turned = shownRows().filter(standing), end = last ? turned[turned.length - 1] : turned[0];
                         return !!end && selectRow(end.id, state.selCol ?? undefined);
                     }
@@ -5698,7 +5774,7 @@
                 suspend: on => { suspended = on; if (!legacy)
                     root.inert = on; }, status: message => api.setFooterStatus(message),
             };
-            controller = createController(adapter, configured, nativeHost);
+            controller = createController(adapter, configured, nativeHost, true);
         }
         api = {
             el: root,
@@ -6096,7 +6172,7 @@
             }
             if (definition.initialFocus !== "filter" && definition.initialFocus !== "none" && !restoreOptions?.restore && activeWidget())
                 root.focus();
-            Promise.resolve().then(() => readSource());
+            controller.startSource();
         }
         return api;
     }

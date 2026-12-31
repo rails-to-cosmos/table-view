@@ -56,11 +56,13 @@ Design records for features already in the package.
 
 * Bugs
 
-The [[file:proposals/state-consistency.org::*2. Paging and source isolation][repository review]]
-records the open paging and source findings.
+The [[file:proposals/state-consistency.org::*5. GTK feed lifecycle and Rust null values][repository review]]
+records open GTK feed lifecycle and Rust null conversion findings.
 
 ** Fixed
 
+- [[file:proposals/state-consistency-plan.org::*Second increment — paging and source isolation][Paging and source isolation]]
+  serializes Emacs requests and commits browser turns on delivery from the active source.
 - [[file:proposals/state-consistency.org::*1. Emacs selection integrity][Emacs delta selection]]
   reconciles client-side marks against the complete result of each batch.
 - [[file:../tests/lisp/table-view-test.el][Core ERT]] covers help redraw, mark display and payloads, keyset refresh

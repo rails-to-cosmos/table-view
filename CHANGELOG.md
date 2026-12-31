@@ -5,6 +5,17 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.3.0.20261231.0 — 2026-12-31
+
+### Fixed
+
+- Keep the active Emacs page request intact until the producer delivers a
+  page or reports an error.
+- Read the adjacent remote browser page from every page control and update
+  the pager and selection when the rows arrive.
+- Start browser definition resets with the new query, page size and first
+  page, and ignore completions from the old source.
+
 ## 0.15.2.0.20261231.0 — 2026-12-31
 
 ### Fixed

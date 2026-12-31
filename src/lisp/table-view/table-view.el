@@ -5,7 +5,7 @@
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.2.0.20261231.0
+;; Version: 0.15.3.0.20261231.0
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT
@@ -1336,22 +1336,23 @@ loaded rows; in paged buffers the pattern is pushed to the server and the
 first matching page is fetched, so the filter applies across the whole
 dataset rather than just the loaded page."
   (interactive "sFilter: ")
-  (setq table-view--filter (if (string-empty-p pattern) nil pattern))
-  (if (table-view--paged-p)
-      (progn
-        (table-view--refetch-first)          ; lands on the first row
-        (message (if table-view--filter
-                     (format "Filter: %s" table-view--filter)
-                   "Filter cleared")))
-    (table-view--invalidate-widths)
-    (table-view--render)
-    (table-view--goto-first-row)
-    (if table-view--filter
-        (message "Filter: %s (%d/%d rows)"
-                 table-view--filter
-                 (length (table-view--visible-rows))
-                 (length table-view--rows))
-      (message "Filter cleared"))))
+  (unless (table-view--page-busy-p)
+    (setq table-view--filter (if (string-empty-p pattern) nil pattern))
+    (if (table-view--paged-p)
+        (progn
+          (table-view--refetch-first)
+          (message (if table-view--filter
+                       (format "Filter: %s" table-view--filter)
+                     "Filter cleared")))
+      (table-view--invalidate-widths)
+      (table-view--render)
+      (table-view--goto-first-row)
+      (if table-view--filter
+          (message "Filter: %s (%d/%d rows)"
+                   table-view--filter
+                   (length (table-view--visible-rows))
+                   (length table-view--rows))
+        (message "Filter cleared")))))
 
 (defun table-view-revert ()
   "Revert the view, preserving the current ordering.
@@ -1362,7 +1363,7 @@ and page position -- which doubles as recovering from a fetch error.
 Not bound by default; sorting is on `^' (`table-view-sort-cycle')."
   (interactive)
   (if (table-view--paged-p)
-      (progn
+      (unless (table-view--page-busy-p)
         (table-view--refetch-current)
         (message "Refreshed"))
     (table-view--save-point-location
@@ -1405,9 +1406,10 @@ into `table-view--spec' internals."
 Nil SORT-KEYS clears the chain; rows keep their current order.  Write
 complement of `table-view-layout''s `:sort'."
   (with-current-buffer (or buffer (current-buffer))
-    (setq table-view--sort-keys (copy-tree sort-keys))
-    (unless sort-keys (setq table-view--sorted nil))
-    (table-view-apply-sort)))
+    (unless (table-view--page-busy-p)
+      (setq table-view--sort-keys (copy-tree sort-keys))
+      (unless sort-keys (setq table-view--sorted nil))
+      (table-view-apply-sort))))
 
 (defun table-view--mark-at-point (allow-add)
   "Unmark the row at point, or mark it if ALLOW-ADD, then move down."
@@ -1558,16 +1560,17 @@ no COL, step the single-column walk-through."
 
 (defun table-view--toggle-sort-key (col)
   "Flip COL's direction in the sort chain and apply it."
-  (setq table-view--sort-keys
-        (mapcar (lambda (ka)
-                  (if (equal (car ka) col)
-                      (table-view--make-sort-key
-                       col (not (table-view--sort-key-asc ka))
-                       (table-view--sort-key-nulls ka))
-                    ka))
-                table-view--sort-keys))
-  (table-view--commit-order)
-  (message "Sort: %s" (table-view--sort-description)))
+  (unless (table-view--page-busy-p)
+    (setq table-view--sort-keys
+          (mapcar (lambda (ka)
+                    (if (equal (car ka) col)
+                        (table-view--make-sort-key
+                         col (not (table-view--sort-key-asc ka))
+                         (table-view--sort-key-nulls ka))
+                      ka))
+                  table-view--sort-keys))
+    (table-view--commit-order)
+    (message "Sort: %s" (table-view--sort-description))))
 
 (defun table-view--secondary-toggle-map (col)
   "A one-key transient map: `^' flips COL's direction in the sort chain."
@@ -1596,6 +1599,7 @@ plain `^' keeps toggling that key.  Point keeps its on-screen location."
   (let ((col (get-text-property (point) 'table-view-col))
         (sortable (table-view--sortable-keys)))
     (cond
+     ((table-view--page-busy-p))
      ((null sortable)
       (message "No sortable columns"))
      ((and col (not (member col sortable)))
@@ -1677,6 +1681,14 @@ first row."
   "A landing plist keeping point on its current on-screen line and column."
   (list :restore (cons (line-number-at-pos) (current-column))))
 
+(defconst table-view--page-busy-message "Wait for the current page request to finish")
+
+(defun table-view--page-busy-p ()
+  "Report whether this buffer is waiting for a page."
+  (when table-view--page-loading
+    (message "%s" table-view--page-busy-message)
+    t))
+
 (defun table-view--fetch-page (pending)
   "Record PENDING as the in-flight request, show a loading state, call the page-fn.
 PENDING is a plist naming the target page (`:offset', or `:cursor' /
@@ -1685,11 +1697,21 @@ a row id or the symbol `first').  The position is committed only when
 `table-view-set-page' delivers, so a failed fetch never advances the page."
   (unless (table-view--paged-p)
     (user-error "Pagination is not enabled in this buffer"))
-  (setq table-view--pending pending
-        table-view--page-loading t
-        table-view--page-error nil)
-  (table-view--render)
-  (funcall table-view--page-fn (table-view--build-request)))
+  (unless (table-view--page-busy-p)
+    (setq table-view--pending pending
+          table-view--page-loading t
+          table-view--page-error nil)
+    (let ((buffer (current-buffer)))
+      (condition-case failure
+          (progn
+            (table-view--render)
+            (funcall table-view--page-fn (table-view--build-request)))
+        ((error quit)
+         (when (buffer-live-p buffer)
+           (with-current-buffer buffer
+             (when (eq pending table-view--pending)
+               (table-view-page-error buffer (error-message-string failure)))))
+         (signal (car failure) (cdr failure)))))))
 
 (defun table-view--refetch-first (&optional landing)
   "Fetch the first page under the current sort/filter.
@@ -1718,6 +1740,7 @@ that also clears a fetch error by retrying the visible page."
 Paging mutates the underlying page, which is invisible while narrowed to
 the marked rows, so it is refused there until the view is widened."
   (cond ((not (table-view--paged-p)) "Pagination not enabled")
+        (table-view--page-loading table-view--page-busy-message)
         (table-view--narrowed "Widen with / before paging")))
 
 
