@@ -9,7 +9,7 @@ build-type:         Simple
 
 -- Off by default so a machine without GTK/WebKitGTK still configures (the
 -- library falls back to a base-only stub).  cabal.project turns it on; a build
--- also needs HASKELL_GI_GIR_SEARCH_PATH=vendored/gir (see the Makefile).
+-- also uses system GIR files with a vendored fallback (see the Makefile).
 flag native-window
   description:      Build the real WebKitGTK window (gi-gtk 3 + gi-webkit2).
   default:          False

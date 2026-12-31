@@ -62,6 +62,8 @@ commands for the Emacs release matrix, locked Rust tests and Chromium checks.
 The [[file:../native-window.org::*Haskell checks][native build and smoke test]]
 exercise the staged WebKitGTK delivery on Ubuntu 24.04 when its inputs change.
 The fallback Haskell build and Node renderer checks remain independent jobs.
+The [[file:../native-window.org::*dist layout][native build walkthrough]]
+describes the system-first GIR lookup used during the build and lifecycle test.
 
 * Fourth increment — indexed Emacs marks
 

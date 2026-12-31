@@ -52,10 +52,11 @@ clean:
 	rm -f *.elc $(EL:.el=.elc) $(TEST:.el=.elc)
 	rm -rf dist $(NATIVE_DIR)/dist-newstyle
 
-GIR        := $(CURDIR)/$(NATIVE_DIR)/vendored/gir
+GIR ?= /usr/share/gir-1.0:$(CURDIR)/$(NATIVE_DIR)/vendored/gir
+HASKELL_GI_GIR_SEARCH_PATH ?= $(GIR)
 
 native-window:
-	cd $(NATIVE_DIR) && HASKELL_GI_GIR_SEARCH_PATH=$(GIR) \
+	cd $(NATIVE_DIR) && HASKELL_GI_GIR_SEARCH_PATH="$(HASKELL_GI_GIR_SEARCH_PATH)" \
 	  cabal build exe:table-view-window
 
 dist: native-window
@@ -63,8 +64,8 @@ dist: native-window
 	cp -f $(EL) dist/emacs/table-view.el
 	cp -f $(WEB_DIR)/table-view.js dist/web/table-view.js
 	@set -e; \
-	  bin=`cd $(NATIVE_DIR) && HASKELL_GI_GIR_SEARCH_PATH=$(GIR) \
-	        cabal list-bin -v0 exe:table-view-window`; \
+	  bin=$$(cd $(NATIVE_DIR) && HASKELL_GI_GIR_SEARCH_PATH="$(HASKELL_GI_GIR_SEARCH_PATH)" \
+	        cabal list-bin -v0 exe:table-view-window); \
 	  cp -f "$$bin" dist/native-window/table-view-window; \
 	  cp -f $(WEB_DIR)/table-view.js dist/native-window/table-view.js; \
 	  echo ">> dist/: emacs web native-window"

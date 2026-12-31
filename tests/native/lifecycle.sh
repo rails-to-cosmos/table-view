@@ -6,7 +6,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 harness=${2:-"$scratch/test"}
 if [[ $# -lt 2 ]]; then
-  (cd src/haskell && HASKELL_GI_GIR_SEARCH_PATH="$PWD/vendored/gir" \
+  (cd src/haskell && HASKELL_GI_GIR_SEARCH_PATH="${HASKELL_GI_GIR_SEARCH_PATH-/usr/share/gir-1.0:$PWD/vendored/gir}" \
     cabal exec -- ghc -threaded -package table-view-window -package unix \
       -outputdir "$scratch" ../../tests/native/Lifecycle.hs -o "$harness")
 fi

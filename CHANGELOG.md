@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20261231.1 — 2026-12-31
+
+### Fixed
+
+- Use system GIR metadata before the bundled fallback when building and
+  testing the native WebKitGTK window.
+
 ## 0.15.4.1.20261231.0 — 2026-12-31
 
 ### Improved

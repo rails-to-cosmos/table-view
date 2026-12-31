@@ -20,11 +20,15 @@ See [[file:system-design/2026-12-16-source-layout-system-design.org][source layo
 The GTK project enables =native-window= and selects the local
 =gi-webkit2-4.0.32= and =gi-javascriptcore4-4.0.29= packages. Their
 patches target the 4.1 typelibs on systems such as Arch that dropped
-WebKitGTK 4.0. Compare with =cabal get= at the same versions to inspect
-the patches. The Makefile sets =HASKELL_GI_GIR_SEARCH_PATH= so the
-=cairo-1.0=, =xlib-2.0= and =freetype2-2.0= GIR files in =vendored/gir/=
-take precedence over the system path. The original measurements were
-4.9 MB for WebKit, 724 KB for JavaScriptCore and 32 KB for GIR files.
+WebKitGTK 4.0. Compare with =cabal get= at the same versions to inspect the patches.
+
+When you run =make dist= on Ubuntu, Cabal reads the system GIR files under
+=/usr/share/gir-1.0= first. Ubuntu's Cairo metadata matches its installed
+typelib. The bundled Cairo metadata references =Glyph=, which is absent
+from Ubuntu's typelib. On Arch, Cabal can read the bundled Cairo, Xlib and
+FreeType metadata when the system GIR files are absent. The native lifecycle
+harness uses the same lookup order. Set =HASKELL_GI_GIR_SEARCH_PATH= before
+either command to use an explicit search path for a different installation.
 
 ** Haskell checks
 
