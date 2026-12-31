@@ -4,6 +4,10 @@ LISP_CORE   := src/lisp/table-view
 WEB_DIR     := src/js
 WEB_TSC     := npx --yes --package typescript@5.9.3 tsc
 WEB_CONFIG  := src/ts/tsconfig.json
+WEB_ESBUILD := npx --yes --package esbuild@0.25.10 esbuild
+WEB_BUILD   = $(WEB_TSC) -p $(WEB_CONFIG) && $(WEB_ESBUILD) src/ts/table-view.ts \
+                --bundle --format=iife --target=es2020 --charset=utf8 \
+                --banner:js='/*! Generated script. Edit src/ts/ and run make web-build. */'
 NATIVE_DIR  := src/haskell
 EL          := $(LISP_CORE)/table-view.el
 EL_LOAD     := -L $(LISP_CORE)
@@ -20,13 +24,13 @@ compile:
 	$(EMACS) -Q -batch $(EL_LOAD) -f batch-byte-compile $(EL)
 
 web-build:
-	$(WEB_TSC) -p $(WEB_CONFIG)
+	$(WEB_BUILD) --outfile=$(WEB_DIR)/table-view.js
 
 web-check:
 	@set -e; \
 	  tmp=$$(mktemp -d); \
 	  trap 'rm -f "$$tmp/table-view.js"; rmdir "$$tmp"' EXIT; \
-	  $(WEB_TSC) -p $(WEB_CONFIG) --outFile "$$tmp/table-view.js"; \
+	  $(WEB_BUILD) --outfile="$$tmp/table-view.js"; \
 	  cmp -s $(WEB_DIR)/table-view.js "$$tmp/table-view.js" || \
 	    { echo "Renderer output differs. Run make web-build." >&2; exit 1; }
 	$(WEB_TSC) --strict --noEmit --target ES2020 --lib ES2020,DOM $(WEB_DIR)/table-view.d.ts tests/js/renderer-types.ts

@@ -23,7 +23,8 @@ for compatibility links, packages and delivery paths.
   deliberate differences, failed obvious approaches or the owning design.
 - Public docstrings must preserve facts, use correct English, pass checkdoc,
   start with a complete imperative sentence and capitalize argument names.
-- Edit the browser renderer in `src/ts/table-view.ts`. Keep the public API in
+- Edit the browser renderer modules under `src/ts/`. The bundle entry is
+  `src/ts/table-view.ts`. Keep the public API in
   `src/js/table-view.d.ts`. Run `make web-build` and commit the generated
   `src/js/table-view.js` with the source. Verify it with `make web-check`.
   Preserve the global and CommonJS exports. See the [build guide](docs/system-design/2026-12-16-typescript-renderer-system-design.org)

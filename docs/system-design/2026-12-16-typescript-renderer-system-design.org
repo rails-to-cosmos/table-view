@@ -10,26 +10,25 @@ embed it in the [[file:../native-window.org][GTK window]]. All three load a clas
 reads the script and public declarations together. The checkout must
 therefore supply both files before a producer runs a build.
 
-Previously the renderer described its types in JavaScript comments and
-maintained a separate declaration file for consumers. TypeScript now
-checks the [[file:../../src/ts/table-view.ts][implementation]] against the [[file:../../src/js/table-view.d.ts][public declarations]]. Contributors
+TypeScript checks the [[file:../../src/ts/][implementation modules]] against
+the [[file:../../src/js/table-view.d.ts][public declarations]]. Contributors
 change the public contract there and keep private types in the implementation.
 The [[file:../../src/js/table-view.js][generated script]] stays in version control so consumers can continue to
 use the same files without installing a compiler.
 
 * From an edit to a running table
 
-1. Edit the TypeScript source. For a public API change, update the
+1. Edit the relevant TypeScript module. For a public API change, update the
    declarations and the [[file:../guide.org::*Browser renderer][consumer guide]] together.
-2. Run =make web-build=. The [[file:../../Makefile][build]] runs TypeScript 5.9.3 through =npx=.
-   The [[file:../../src/ts/tsconfig.json][compiler configuration]] enables strict type checking, rejects unused
-   locals and parameters, and suppresses output on error. The script keeps
-   the original strict-mode directive inside the renderer function. The
-   compiler emits a classic ES2020 script.
-3. Run =make web-check=. It compares a temporary compilation with the
-   tracked output, checks a [[file:../../tests/js/renderer-types.ts][consumer]] against the declarations alone and
-   exercises [[file:../../tests/js/renderer-api.cjs][both export paths]]. If the script differs, rebuild and review
-   the generated diff.
+2. Run =make web-build=. The [[file:../../Makefile][build]] runs TypeScript 5.9.3
+   with strict checks and no output, then runs esbuild 0.25.10 to bundle
+   [[file:../../src/ts/table-view.ts][=table-view.ts=]] and its imports. The
+   result is a strict, classic ES2020 script with a private function scope.
+3. Run =make web-check=. It reruns the build in a temporary directory
+   and compares the bundle with the tracked script. It checks a
+   [[file:../../tests/js/renderer-types.ts][consumer]] against the declarations
+   alone and exercises [[file:../../tests/js/renderer-api.cjs][both export paths]].
+   If the script differs, rebuild and review the generated diff.
 4. Run =make web-perf= against the emitted script. The [[file:../../src/js/perf-driver.js][Node driver]]
    uses CommonJS. The [[file:../../src/js/detail-rows-check.cjs][Chromium check]] and [[file:../../src/js/demo.html][demo]] use the browser global.
 5. Commit the source and output together. The [[file:../../.github/workflows/web.yml][web workflow]] checks the
@@ -37,11 +36,28 @@ use the same files without installing a compiler.
    and =web/table-view.d.ts= through the checkout link. =make dist= copies
    the same script to =dist/web/= and =dist/native-window/=.
 
-When the page calls =TableView.mount=, the renderer reads the producer's
-[[file:../../SCHEMA.md][view]], creates the table and returns a handle. The host still owns its
-data and callbacks. The build introduces no new runtime requests, storage
-keys or dependencies. Existing consumers can recover an earlier version
-by restoring the script and declarations from the same revision.
+* Loading and using the bundle
+
+Open the demo and select a sortable column. The classic script publishes
+=TableView= on the browser window. In CommonJS the entry returns the same
+API shape through =module.exports=. A host supporting both paths receives
+one API object. The bundle resolves imports at build time, so loading it
+from a local file or in the native window requires only the script.
+
+=TableView.mount= reads the producer's [[file:../../SCHEMA.md][view]], creates
+the DOM and returns the live handle. The entry owns that DOM lifecycle,
+including the filter and editor elements, timers and event cleanup.
+[[file:../../src/ts/styles.ts][The stylesheet module]] installs the table CSS.
+When the user sorts, [[file:../../src/ts/sort.ts][sort helpers]] interpret
+the ordering and compare the cells. [[file:../../src/ts/query.ts][Query helpers]]
+parse tokens and dates, while [[file:../../src/ts/cells.ts][cell helpers]]
+format the rows. The [[file:../../src/ts/controller.ts][controller]] contains
+the widget policy for sources, editing and actions. It uses an adapter so
+host-owned data and callbacks flow through the public widget API.
+
+If type checking or bundling fails, =make web-build= exits with an error.
+Keep the last working script and declarations together when distributing
+an earlier revision.
 
 * Consumer compatibility
 

@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.3.2.20261231.0 — 2026-12-31
+
+### Changed
+
+- Build the browser renderer from TypeScript modules and ship the bundled
+  classic script for browsers, CommonJS and the GTK window.
+
 ## Rust accelerator 0.13.1 — 2026-12-31
 
 ### Fixed

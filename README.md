@@ -49,8 +49,8 @@ pagination, and Org links in [`examples/`](examples/).
 
 Edit sources under [`src/`](src/). The [layout guide](docs/system-design/2026-12-16-source-layout-system-design.org) maps each language to its package and checkout paths.
 
-Edit the [TypeScript renderer](src/ts/table-view.ts) and run `make web-build`
-to regenerate `src/js/table-view.js`. Commit both files together. The
+Edit the [TypeScript renderer modules](src/ts/) and run `make web-build`
+to regenerate `src/js/table-view.js`. Commit the source and bundle together. The
 [build guide](docs/system-design/2026-12-16-typescript-renderer-system-design.org)
 explains how browsers, Glance, and the GTK window load the script.
 

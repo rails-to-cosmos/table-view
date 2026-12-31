@@ -3,9 +3,9 @@
 
 [[file:index.org][← Wiki index]] · contract: [[file:../SCHEMA.md][SCHEMA.md]] · glossary: [[file:../CONTEXT.md][CONTEXT.md]]
 
-The [[file:../src/ts/table-view.ts][TypeScript renderer]] implements the [[file:../src/js/table-view.d.ts][public declarations]]. The
+The [[file:../src/ts/][TypeScript renderer modules]] implement the [[file:../src/js/table-view.d.ts][public declarations]]. The
 [[file:system-design/2026-12-16-typescript-renderer-system-design.org][build]] emits a dependency-free [[file:../src/js/table-view.js][script]] that exposes the [[file:guide.org::*Browser renderer][browser API]].
-Treat the embedded CSS, including its comments, as code during prose edits.
+Treat the [[file:../src/ts/styles.ts][embedded CSS]], including its comments, as code during prose edits.
 
 See the [[file:proposals/state-consistency.org][state consistency review]] for remote paging and source reset findings.
 

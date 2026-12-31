@@ -83,6 +83,13 @@ traces explicit null and omitted string cells through open and patch.
 The regression checks verify the resulting cell values, filtering and null
 placement.
 
+* Sixth increment — browser renderer modules
+
+The [[file:../system-design/2026-12-16-typescript-renderer-system-design.org::*Loading and using the bundle][bundle walkthrough]]
+traces classic browser, CommonJS and GTK delivery through the public entry
+and internal modules. The web checks verify the committed bundle, the
+public declaration file, classic reload and CommonJS export behavior.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing
