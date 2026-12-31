@@ -2354,6 +2354,80 @@ this proves that output is byte- and text-property-identical to a full redraw."
     (table-view--render)
     (should (equal actual (tv-test--fingerprint)))))
 
+(defun tv-test--check-stream-render ()
+  "Compare the live stream with a full render in an independent client buffer."
+  (let ((source (current-buffer))
+        (actual (tv-test--fingerprint))
+        (cached (copy-tree table-view--widths-cache)))
+    (with-temp-buffer
+      (table-view-mode)
+      (dolist (var '(table-view--spec table-view--rows table-view--sort-keys
+                     table-view--sorted table-view--show-help table-view--filter
+                     table-view--narrowed table-view--marks table-view--mark-cache))
+        (set var (buffer-local-value var source)))
+      (let* ((rows (table-view--visible-rows))
+             (fresh (mapcar
+                     (lambda (col)
+                       (cons (alist-get 'key col)
+                             (cl-loop with width = (string-width (alist-get 'header col))
+                                      for row in rows
+                                      do (setq width (max width (table-view--cell-width col row)))
+                                      finally return width)))
+                     (table-view--columns table-view--spec)))
+             (inhibit-read-only t))
+        (should (equal cached fresh))
+        (table-view--render-full table-view--spec rows fresh)
+        (should (equal actual (tv-test--fingerprint)))))))
+
+(defun tv-test--stream-row (id name &optional count)
+  `((id . ,id) (cells . ((name . ,name) (count . ,(or count 1)) (status . "ok")))))
+
+(ert-deftest tv-test-stream-maxima-and-header-floors ()
+  (tv-test--with-table
+    (let ((buf (current-buffer)))
+      (dolist (edit '(("d" "charlie" 111111) ("c" "tiny" 222222)
+                      ("d" "x" 2) ("a") ("b" "界界" 3) ("c") ("b") ("d")
+                      ("a" "again" 1)))
+        (ert-info ((format "Edit %S" edit))
+          (if (cdr edit)
+              (table-view-upsert-row buf (apply #'tv-test--stream-row edit))
+            (should (table-view-delete-row buf (car edit))))
+          (tv-test--check-stream-render))))))
+
+(ert-deftest tv-test-stream-duplicate-id-shrink ()
+  (tv-test--with-table
+    (table-view-set-rows (current-buffer)
+                         (list (tv-test--stream-row "a" "unusually wide")
+                               (tv-test--stream-row "b" "mid")
+                               (tv-test--stream-row "a" "x")))
+    (table-view-upsert-row (current-buffer) (tv-test--stream-row "a" "new"))
+    (should (equal (mapcar (lambda (r) (table-view--cell r "name")) table-view--rows)
+                   '("new" "mid" "new")))
+    (tv-test--check-stream-render)
+    (should (table-view-delete-row (current-buffer) "a"))
+    (should (equal (tv-test--ids table-view--rows) '("b")))
+    (tv-test--check-stream-render)))
+
+(ert-deftest tv-test-stream-randomized-render ()
+  (tv-test--with-table
+    (let ((seed 2951)
+          (buf (current-buffer))
+          (names ["x" "plain" "alpha" "longer name" "[[target][link]]" "界界界" "a\nb"]))
+      (cl-flet ((draw (n) (mod (setq seed (mod (* seed 48271) 2147483647)) n)))
+        (dotimes (step 100)
+          (pcase step
+            (20 (table-view-set-sort '(("count" . t))))
+            (40 (table-view-filter "a"))
+            (60 (table-view-filter "") (table-view-mark-all) (table-view-narrow-toggle))
+            (80 (table-view-unmark-all)))
+          (let ((id (char-to-string (+ ?a (draw 12)))))
+            (ert-info ((format "Step %d, ID %s" step id))
+              (if (zerop (draw 4))
+                  (table-view-delete-row buf id)
+                (table-view-upsert-row buf (tv-test--stream-row id (aref names (draw (length names)))
+                                                               (draw 120000))))
+              (tv-test--check-stream-render))))))))
+
 (ert-deftest tv-test-incremental-render-matches-full ()
   (tv-test--with-table
     (tv-test--render-equals-full)                 ; initial

@@ -77,3 +77,17 @@ layout, just without corruption.)
 Both fixed; =203= tests pass with a clean byte-compile.  The differential
 oracle now also exercises a render-links toggle and a multi-line cell, closing
 the two gaps the review exposed.
+
+* Upserting rows with a shared ID
+
+A client-side table has two rows with ID =a=. The first displays
+=unusually wide= and the second displays =x=. The producer upserts =a=
+with the text =new=. Both copies are replaced, so the first copy's
+width no longer contributes to the layout.
+
+The upsert tracks whether it replaces more than one row in the renderer's
+list. After a second match, it discards cached widths. Rendering measures
+the resulting rows and uses the new width before drawing them. A single
+match or append still uses the width-keep check. The
+=tv-test-stream-duplicate-id-shrink= regression compares the results with
+freshly measured widths and a full redraw.

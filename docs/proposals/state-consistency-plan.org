@@ -90,6 +90,13 @@ traces classic browser, CommonJS and GTK delivery through the public entry
 and internal modules. The web checks verify the committed bundle, the
 public declaration file, classic reload and CommonJS export behavior.
 
+* Seventh increment — incremental render and widths
+
+The [[file:../reviews/incremental-render.org::*Upserting rows with a shared ID][shared-ID walkthrough]]
+traces width invalidation after replacing several rows. Verify cached widths
+and rendered output against a fresh computation before measuring the
+streaming optimization.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing

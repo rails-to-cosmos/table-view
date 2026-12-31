@@ -5,7 +5,7 @@
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.3.2.20261231.0
+;; Version: 0.15.4.0.20261231.0
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT
@@ -1993,11 +1993,14 @@ instead of enumerating rows it has not loaded.  This is the seam a future
     (when (buffer-live-p buf)
       (with-current-buffer buf
         (setq row (car (table-view--compute-cells (list row) table-view--spec)))
-        (let ((id (alist-get 'id row)) (old nil))
+        (let ((id (alist-get 'id row)) old multiple)
           (setq table-view--rows
                 (mapcar (lambda (r)
                           (if (equal (alist-get 'id r) id)
-                              (progn (setq old r) row)
+                              (progn
+                                (when old (setq multiple t))
+                                (setq old r)
+                                row)
                             r))
                         table-view--rows))
           (unless old
@@ -2006,7 +2009,8 @@ instead of enumerating rows it has not loaded.  This is the seam a future
             (when (and table-view--narrowed (null old))
               (setq old (cdr marked)))
             (setcdr marked row))
-          (unless (table-view--upsert-keeps-widths-p old row)
+          (unless (and (not multiple)
+                       (table-view--upsert-keeps-widths-p old row))
             (table-view--invalidate-widths))
           (table-view--render))))))
 

@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.0.20261231.0 — 2026-12-31
+
+### Fixed
+
+- Recompute Emacs column widths when an upsert replaces multiple rows with
+  the same ID.
+
 ## 0.15.3.2.20261231.0 — 2026-12-31
 
 ### Changed
