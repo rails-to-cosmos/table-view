@@ -47,11 +47,13 @@ From the repository root, build and test the staged delivery.
 cabal update
 make dist
 bash tests/native/smoke.sh
+bash tests/native/lifecycle.sh
 #+end_src
 
 The smoke test loads a local page under Xvfb. It checks a row rendered by
 the packaged JavaScript and uses the WebKit quit message handler to close
-the window and report success.
+the window and report success. The lifecycle test checks polling bounds,
+failed loads, snapshot replay on reload and timer cleanup in a shared process.
 
 * Page and window
 
@@ -60,6 +62,8 @@ table-view-window URL [TITLE] [--feed PATH] [--poll MS]
 #+end_example
 
 The [[file:../src/haskell/app/Main.hs][launcher]] defaults to title =table-view= and a 250 ms poll interval.
+The launcher and library accept whole millisecond intervals from 1 through
+the smaller of the platform's maximum =Int= and GLib's 32-bit unsigned limit.
 [[file:../src/haskell/src/TableView/Window.hs][TableView.Window]] adapts Glance's WebKit shell. Its library entry point
 takes zoom limits in percent, title, URL, optional feed, quit callback
 and action callback.
@@ -88,14 +92,21 @@ loads the URL and runs the GTK loop. A page can post messages through
 
 See the [[file:proposals/state-consistency.org][state consistency review]] for feed lifecycle findings.
 
-With =--feed PATH=, polling begins to consume data after the first page
-load finishes. The producer must replace the file atomically by renaming
-a temporary file. The shell retries failed file reads on later ticks.
-After a successful read it records the modification time and evaluates
-=window.__ingest && window.__ingest(<contents>)= in the page. Only a
-changed timestamp triggers another delivery. Use trusted JSON and define
-=__ingest= during page load. A missing handler or invalid payload can
-lose that snapshot.
+Start the launcher with =--feed PATH= and load a page that defines
+=window.__ingest=. The host polls after a successful load. The producer
+replaces the feed file atomically by renaming a temporary file. On a
+changed timestamp, the host reads the file and evaluates
+=window.__ingest && window.__ingest(<contents>)= in the page. Failed file
+reads retry on later ticks. Use trusted JSON and define =__ingest= during
+page load so it can receive the snapshot on the first tick.
+
+Reload that page and the host pauses feed reads while WebKit loads it.
+On the first tick after a successful reload, a fresh snapshot takes
+precedence. If the file has stayed unchanged, the host replays the last
+snapshot once for that page URI. On failure, a window with a feed reports
+the URI and load error on standard error and keeps polling paused until a
+later successful load. Closing the window or interrupting the launcher
+removes the polling timer and restores the previous interrupt handler.
 
 * First consumer
 

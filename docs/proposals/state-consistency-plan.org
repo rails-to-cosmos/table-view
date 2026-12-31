@@ -71,6 +71,13 @@ mark-all, marked-row retrieval, snapshot refresh and full rendering on
 the same 8,000-row table. Verify narrowing, page transitions, computed
 columns, and removal through unmark, deletion, delta and replacement.
 
+* Fifth increment — GTK feed and Rust null values
+
+The [[file:../native-window.org::*Streaming][native feed walkthrough]] traces
+successful load, failure, reload and shutdown through the launcher and
+WebKitGTK host. The [[file:../../tests/native/lifecycle.sh][lifecycle test]]
+exercises the native delivery under Xvfb.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing

@@ -5,7 +5,8 @@ import qualified Data.Text as T
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
-import TableView.Window (fileFeed, nativeWindow)
+import TableView.Window (fileFeed, nativeWindow, pollInterval)
+import Text.Read (readMaybe)
 
 data Opts = Opts
     { oUrl :: Maybe String
@@ -35,9 +36,10 @@ main = do
 parse :: [String] -> Opts -> Maybe Opts
 parse [] o = Just o
 parse ("--feed" : p : rest) o = parse rest o {oFeed = Just p}
-parse ("--poll" : n : rest) o = case reads n of
-    [(ms, "")] -> parse rest o {oPoll = ms}
-    _ -> Nothing
+parse ("--poll" : n : rest) o = do
+    ms <- readMaybe n >>= pollInterval
+    parse rest o {oPoll = ms}
+parse ["--poll"] _ = Nothing
 parse (x : rest) o
     | Nothing <- oUrl o = parse rest o {oUrl = Just x}
     | Nothing <- oTitle o = parse rest o {oTitle = Just x}

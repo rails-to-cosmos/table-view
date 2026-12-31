@@ -5,21 +5,23 @@ module TableView.Window (
     nativeAvailable,
     nativeWindow,
     fileFeed,
+    pollInterval,
     zoomAsked,
 ) where
 
 import Data.Text (Text)
+import Data.Word (Word32)
 import Text.Read (readMaybe)
 
 #ifdef NATIVE_WINDOW
 
-import Control.Exception (SomeException, throwIO, try)
+import Control.Applicative ((<|>))
+import Control.Exception (SomeException, bracket, finally, throwIO, try)
 import Control.Monad (unless, void, when)
 import Data.GI.Base (castTo)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Time.Clock.POSIX (POSIXTime)
-import Data.Word (Word32)
-import System.IO (BufferMode (LineBuffering), hSetBuffering, stdout)
+import System.IO (BufferMode (LineBuffering), hPutStrLn, hSetBuffering, stderr, stdout)
 import System.Posix.Files (FileStatus, getFileStatus, modificationTimeHiRes)
 import System.Posix.Signals (Handler (Catch), installHandler, sigINT)
 
@@ -48,6 +50,17 @@ nativeWindow ::
     (Text -> IO ()) ->
     IO ()
 fileFeed :: FilePath -> IO (IO (Maybe Text))
+pollInterval :: Integer -> Maybe Int
+pollInterval ms
+    | ms >= 1 && ms <= min (toInteger (maxBound :: Int)) (toInteger (maxBound :: Word32)) =
+        Just (fromInteger ms)
+    | otherwise = Nothing
+
+validateFeed :: Maybe (Int, IO (Maybe Text)) -> IO ()
+validateFeed (Just (ms, _))
+    | Nothing <- pollInterval (toInteger ms) = ioError (userError "Feed poll interval out of range")
+validateFeed _ = pure ()
+
 zoomAsked :: (Int, Int) -> String -> Maybe Double
 zoomAsked (low, high) said = do
     level <- readMaybe said
@@ -62,6 +75,7 @@ zoomAsked (low, high) said = do
 nativeAvailable = True
 
 nativeWindow band title url feed onQuit onAction = do
+    validateFeed feed
     hSetBuffering stdout LineBuffering
     (started, _args) <- Gtk.initCheck Nothing
     unless started (throwIO (userError "GTK could not open a display"))
@@ -73,21 +87,14 @@ nativeWindow band title url feed onQuit onAction = do
     rgba <- black
     WK.webViewSetBackgroundColor view rgba
     Gtk.containerAdd win view
-    _ <- Gtk.onWidgetDestroy win Gtk.mainQuit
+    running <- newIORef True
+    _ <- Gtk.onWidgetDestroy win (writeIORef running False >> Gtk.mainQuit)
     _ <- WK.onWebViewDecidePolicy view (elsewhere win)
     ucm <- WK.webViewGetUserContentManager view
-    _ <- WK.onUserContentManagerScriptMessageReceived ucm (Just handlerName) (openMessage win)
-    _ <- WK.userContentManagerRegisterScriptMessageHandler ucm handlerName
-    _ <- WK.onUserContentManagerScriptMessageReceived ucm (Just quitName) (quitMessage onQuit win)
-    _ <- WK.userContentManagerRegisterScriptMessageHandler ucm quitName
-    _ <- WK.onUserContentManagerScriptMessageReceived ucm (Just actionName) (actionMessage onAction)
-    _ <- WK.userContentManagerRegisterScriptMessageHandler ucm actionName
-    _ <-
-        WK.onUserContentManagerScriptMessageReceived
-            ucm
-            (Just zoomName)
-            (zoomMessage band view)
-    _ <- WK.userContentManagerRegisterScriptMessageHandler ucm zoomName
+    connectMessage ucm handlerName (openMessage win)
+    connectMessage ucm quitName (quitMessage onQuit win)
+    connectMessage ucm actionName (actionMessage onAction)
+    connectMessage ucm zoomName (zoomMessage band view)
     override <-
         WK.userScriptNew
             openOverride
@@ -97,25 +104,54 @@ nativeWindow band title url feed onQuit onAction = do
             Nothing
     WK.userContentManagerAddScript ucm override
     Gtk.widgetShowAll win
-    ready <- newIORef False
-    _ <- WK.onWebViewLoadChanged view $ \ev ->
-        when (ev == WK.LoadEventFinished) (writeIORef ready True)
-    WK.webViewLoadUri view (T.pack url)
-    startFeed view ready feed
-    previous <- installHandler sigINT (Catch quitLoop) Nothing
-    Gtk.main
-    void (installHandler sigINT previous Nothing)
+    bracket (startFeed view feed) (mapM_ GLib.sourceRemove) $ \_ -> do
+        WK.webViewLoadUri view (T.pack url)
+        bracket
+            (installHandler sigINT (Catch (quitLoop win running)) Nothing)
+            (\previous -> void (installHandler sigINT previous Nothing))
+            (\_ -> Gtk.main `finally` writeIORef running False)
 
-startFeed :: WK.WebView -> IORef Bool -> Maybe (Int, IO (Maybe Text)) -> IO ()
-startFeed _ _ Nothing = pure ()
-startFeed view ready (Just (ms, next)) = do
-    _ <- GLib.timeoutAdd GLib.PRIORITY_DEFAULT (fromIntegral ms) (tick view ready next)
-    pure ()
+connectMessage :: WK.UserContentManager -> Text -> (WK.JavascriptResult -> IO ()) -> IO ()
+connectMessage manager name callback = do
+    _ <- WK.onUserContentManagerScriptMessageReceived manager (Just name) callback
+    void (WK.userContentManagerRegisterScriptMessageHandler manager name)
 
-tick :: WK.WebView -> IORef Bool -> IO (Maybe Text) -> IO Bool
-tick view ready next = do
-    loaded <- readIORef ready
-    when loaded (next >>= mapM_ inject)
+data FeedLoad = Loading | LoadFailed | Ready Text Bool
+
+startFeed :: WK.WebView -> Maybe (Int, IO (Maybe Text)) -> IO (Maybe Word32)
+startFeed _ Nothing = pure Nothing
+startFeed view (Just (ms, next)) = do
+    load <- newIORef Loading
+    latest <- newIORef Nothing
+    let onLoad WK.LoadEventStarted = writeIORef load Loading
+        -- WebKit emits Finished after load failures as well.
+        onLoad WK.LoadEventFinished = do
+            state <- readIORef load
+            case state of
+                Loading -> WK.webViewGetUri view >>= mapM_ (\uri -> writeIORef load (Ready uri True))
+                _ -> pure ()
+        onLoad _ = pure ()
+    _ <- WK.onWebViewLoadFailed view $ \_ uri failure -> do
+        writeIORef load LoadFailed
+        hPutStrLn stderr ("  window: could not load " <> T.unpack uri <> ": " <> show failure)
+        -- The stock error page would start another load without a feed consumer.
+        pure True
+    _ <- WK.onWebViewLoadChanged view onLoad
+    Just <$> GLib.timeoutAdd GLib.PRIORITY_DEFAULT (fromIntegral ms) (tick view load latest next)
+
+tick :: WK.WebView -> IORef FeedLoad -> IORef (Maybe (Text, Text)) -> IO (Maybe Text) -> IO Bool
+tick view load latest next = do
+    state <- readIORef load
+    case state of
+        Ready uri replay -> do
+            fresh <- next
+            cached <- readIORef latest
+            let previous = do
+                    (cachedUri, payload) <- cached
+                    if replay && cachedUri == uri then Just payload else Nothing
+            writeIORef load (Ready uri False)
+            mapM_ (\payload -> writeIORef latest (Just (uri, payload)) >> inject payload) (fresh <|> previous)
+        _ -> pure ()
     pure True
   where
     inject payload =
@@ -262,8 +298,11 @@ systemOpen win uri = do
                     <> show (err :: SomeException)
                 )
 
-quitLoop :: IO ()
-quitLoop = void (GLib.idleAdd GLib.PRIORITY_DEFAULT (Gtk.mainQuit >> pure False))
+quitLoop :: Gtk.Window -> IORef Bool -> IO ()
+quitLoop win running = void $ GLib.idleAdd GLib.PRIORITY_DEFAULT $ do
+    active <- readIORef running
+    when active (Gtk.widgetDestroy win)
+    pure False
 
 paintBlack :: IO ()
 paintBlack = do
@@ -291,7 +330,8 @@ black = do
 
 nativeAvailable = False
 
-nativeWindow _band _title url _feed _onQuit _onAction =
+nativeWindow _band _title url feed _onQuit _onAction = do
+    validateFeed feed
     putStrLn
         ( "  window:  no native window in this build (cabal -f native-window); open "
             <> url

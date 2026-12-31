@@ -5,6 +5,15 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## Native window 0.1.0.2 — 2026-12-31
+
+### Fixed
+
+- Pause feed polling during WebKit loads and after failures, and replay the
+  latest snapshot once when the same page reloads without a fresh snapshot.
+- Remove the feed timer on exit and validate the poll interval in both the
+  launcher and library.
+
 ## 0.15.3.1.20261231.0 — 2026-12-31
 
 ### Improved
