@@ -5,6 +5,8 @@
 
 * Status
 
+See the [[file:state-consistency.org][state consistency roadmap]] for sequencing and performance verification.
+
 *Deferred.*  Correct today via a conservative recompute; this proposal removes
 that recompute for update-heavy and uniform-width tables.
 

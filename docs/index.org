@@ -56,10 +56,13 @@ Design records for features already in the package.
 
 * Bugs
 
-No open entries.
+The [[file:proposals/state-consistency.org::*2. Paging and source isolation][repository review]]
+records the open paging and source findings.
 
 ** Fixed
 
+- [[file:proposals/state-consistency.org::*1. Emacs selection integrity][Emacs delta selection]]
+  reconciles client-side marks against the complete result of each batch.
 - [[file:../tests/lisp/table-view-test.el][Core ERT]] covers help redraw, mark display and payloads, keyset refresh
   and multiline fetch errors.
 - The [[file:../src/js/detail-rows-check.cjs][Chromium check]] covers wrapped details, icons and persistent input.
@@ -78,6 +81,8 @@ No open entries.
 
 Findings from adversarial reviews of shipped work.
 
+- [[file:proposals/state-consistency.org][Repository review — table-view state consistency]]
+  and its [[file:proposals/state-consistency-plan.org][delivery plan]]
 - [[file:reviews/incremental-render.org][Adversarial review — incremental render]]
 
 * Map
@@ -87,6 +92,8 @@ docs/
   index.org                     ← you are here
   guide.org                     user guide and API reference
   proposals/
+    state-consistency.org             repository review and roadmap
+    state-consistency-plan.org        staged delivery and acceptance
     incremental-render-o1.org        ┐ perf follow-ups, cross-linked
     incremental-width-maintenance.org ┘
     select-all-matching.org          pagination v2

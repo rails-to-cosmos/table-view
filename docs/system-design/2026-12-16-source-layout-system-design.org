@@ -30,6 +30,26 @@ JSON-RPC requests independently. Emacs requires no Rust toolchain.
 The [[file:../../fixtures/parity/manifest.json][parity manifest]] identifies the Emacs and browser harnesses. Both
 read the same vectors from =fixtures/parity/=.
 
+* Updating a marked table in Emacs
+
+Mark row =a= with =m=, then press =/= to show only marked rows. When the
+producer sends a delta that removes =a= from a client-side table,
+=table-view-apply-delta= applies the entire batch before reconciling marks.
+If =a= is absent from the final rows, Emacs removes its mark and cached
+payload. The last mark's removal widens the view, clears the mark gutter and
+restores the ordinary bulk-action fallback to the row at point. If other
+marks survive, the bulk action receives those rows.
+
+If the same batch removes and reinserts =a=, it remains marked and the
+cached payload reflects the delivered row. In a paged table the producer
+delivers a window, so marks for rows outside it survive a delta. When a
+marked ID returns to the window, Emacs refreshes its cached payload before
+the next render or bulk action.
+
+The [[file:../../tests/lisp/table-view-test.el][ERT suite]] covers deletion,
+reset, reinsertion and paged marks. See the [[file:../proposals/state-consistency-plan.org][delivery plan]]
+and [[file:../reviews/incremental-render.org][incremental rendering invariants]].
+
 * Verification
 
 Run =make check= for compilation, type checks and ERT, then

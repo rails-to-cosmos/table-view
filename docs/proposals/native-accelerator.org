@@ -8,6 +8,7 @@
 The standalone [[file:../../src/rust/tvx/][Rust crate]] remains available. The Emacs bridge, its
 package and the automatic build flow have been retired. For current
 installation instructions, see the [[file:../guide.org::*Installation][guide]].
+The [[file:state-consistency.org][state consistency review]] tracks the crate's null conversion finding.
 
 * Historical design
 

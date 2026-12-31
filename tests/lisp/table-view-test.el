@@ -2342,6 +2342,51 @@ this proves that output is byte- and text-property-identical to a full redraw."
     (table-view-apply-delta buf '((:op "delete" :index 0)))
     (should (equal (tv-test--visible-ids) '("x" "b" "c")))))
 
+(ert-deftest tv-test-apply-delta-marks-delete ()
+  (tv-test--with-table
+    (table-view--goto-id "a")
+    (table-view-mark-toggle)
+    (table-view-narrow-toggle)
+    (table-view-apply-delta buf '((:op "delete" :index 0)))
+    (should (equal (tv-test--visible-ids) '("b" "c")))
+    (should-not table-view--marks)
+    (should-not table-view--mark-cache)
+    (should-not table-view--narrowed)
+    (should-not (string-match-p "marked" (buffer-string)))))
+
+(ert-deftest tv-test-apply-delta-marks-reset ()
+  (tv-test--with-table
+    (table-view-mark-all)
+    (table-view-narrow-toggle)
+    (table-view-apply-delta buf (list (list :op "reset" :rows (cdr (tv-test--rows)))))
+    (should-not (table-view--marked-p "a"))
+    (should-not (assoc "a" table-view--mark-cache))
+    (should (equal (tv-test--ids (table-view-marked-rows)) '("b" "c")))
+    (should table-view--narrowed)
+    (table-view-apply-delta buf '((:op "reset" :rows [])))
+    (should-not table-view--marks)
+    (should-not table-view--mark-cache)
+    (should-not table-view--narrowed)))
+
+(ert-deftest tv-test-apply-delta-marks-reinsert ()
+  (tv-test--with-table
+    (table-view--goto-id "a")
+    (table-view-mark-toggle)
+    (let ((updated '((id . "a") (cells . ((name . "Updated"))))))
+      (table-view-apply-delta buf `((:op "delete" :index 0)
+                                    (:op "insert" :index 2 :row ,updated)))
+      (should (equal (table-view-marked-rows) (list updated)))
+      (should (equal (cdr (assoc "a" table-view--mark-cache)) updated)))))
+
+(ert-deftest tv-test-apply-delta-marks-paged ()
+  (tv-test--with-paged 4 1
+    (table-view--goto-id "r1")
+    (table-view-mark-toggle)
+    (table-view-next-page)
+    (table-view-apply-delta buf '((:op "reset" :rows [])))
+    (should (table-view--marked-p "r1"))
+    (should (equal (table-view-marked-rows) (list (car data))))))
+
 (ert-deftest tv-test-apply-delta-reuses-eq ()
   (tv-test--with-table
     (let ((before (nth 1 table-view--rows)))

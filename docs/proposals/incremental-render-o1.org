@@ -6,6 +6,8 @@
 
 * Status
 
+See the [[file:state-consistency.org][state consistency roadmap]] for sequencing and performance verification.
+
 *Deferred.*  The incremental render that shipped is already a large win; this
 proposal removes the remaining =O(rows)= factor for high-frequency streaming.
 

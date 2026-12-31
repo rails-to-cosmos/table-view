@@ -5,7 +5,7 @@
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.1.0.20261223.0
+;; Version: 0.15.2.0.20261231.0
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT
@@ -340,9 +340,10 @@ stale computed cell so a (re)added `value-fn' column recomputes it instead of
   "Refresh cached marked-row snapshots from `table-view--rows', keyed by id.
 A marked row that reappears in the current rows updates its cache snapshot, so
 bulk actions and the narrowed render see its post-update data."
-  (dolist (r table-view--rows)
-    (let ((cell (assoc (alist-get 'id r) table-view--mark-cache)))
-      (when cell (setcdr cell r)))))
+  (when table-view--mark-cache
+    (dolist (r table-view--rows)
+      (let ((cell (assoc (alist-get 'id r) table-view--mark-cache)))
+        (when cell (setcdr cell r))))))
 
 (defun table-view--strip-cell-everywhere (key)
   "Drop column KEY's cell from `table-view--rows' and the paged mark-cache."
@@ -603,14 +604,18 @@ changes -- a render-links flip, a column add/remove -- clear the cache."
   (and table-view--marks t))
 
 (defun table-view--prune-marks ()
-  "Discard the mark of any row missing from `table-view--rows'.
-Also widen the view when nothing stays marked.  In paged mode a marked
-row legitimately leaves the loaded page on a page turn, so marks are
-never pruned by absence there -- only cleared explicitly (`U' / `g')."
-  (unless (table-view--paged-p)
-    (let ((ids (mapcar (lambda (r) (alist-get 'id r)) table-view--rows)))
-      (setq table-view--marks
-            (cl-remove-if-not (lambda (m) (member m ids)) table-view--marks))))
+  "Discard marks and snapshots for missing rows in a client-side table.
+Widen the view when the last mark disappears.  In paged mode, retain
+marks and snapshots for rows outside the loaded page."
+  (when (and (not (table-view--paged-p))
+             (or table-view--marks table-view--mark-cache))
+    (let ((ids (make-hash-table :test 'equal)))
+      (dolist (row table-view--rows)
+        (puthash (alist-get 'id row) t ids))
+      (cl-flet ((present-p (id) (gethash id ids)))
+        (setq table-view--marks (cl-remove-if-not #'present-p table-view--marks)
+              table-view--mark-cache
+              (cl-remove-if-not #'present-p table-view--mark-cache :key #'car)))))
   (unless table-view--marks (setq table-view--narrowed nil)))
 
 (defun table-view--visible-rows ()
@@ -1873,7 +1878,8 @@ in order:
 Each ROW is a raw ((id . ID) (cells . ALIST)) row (computed columns are
 filled in here).  A row whose id and content match one already shown reuses
 that row object, so `eq'-based incremental rendering leaves its line -- and
-any that only moved -- untouched.  Re-renders once for the whole batch."
+any that only moved -- untouched.  Prune client-side marks against the final
+rows, retain off-page marks in paged tables, and render once for the batch."
   (let ((buf (get-buffer buffer)))
     (when (buffer-live-p buf)
       (with-current-buffer buf
@@ -1894,6 +1900,7 @@ any that only moved -- untouched.  Re-renders once for the whole batch."
                               (setq rows (append (seq-take rows i) (list row) (seq-drop rows i)))))
                   ("reset" (setq rows (mapcar #'reuse (append (plist-get op :rows) nil))))))
               (setq table-view--rows rows))))
+        (table-view--prune-marks)
         (table-view--refresh-mark-cache)
         (table-view--invalidate-widths)
         (table-view--render)))))

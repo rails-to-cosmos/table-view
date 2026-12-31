@@ -72,6 +72,8 @@ loads the URL and runs the GTK loop. A page can post messages through
 
 * Streaming
 
+See the [[file:proposals/state-consistency.org][state consistency review]] for feed lifecycle findings.
+
 With =--feed PATH=, polling begins to consume data after the first page
 load finishes. The producer must replace the file atomically by renaming
 a temporary file. The shell retries failed file reads on later ticks.

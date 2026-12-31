@@ -1,0 +1,114 @@
+#+TITLE: Repository review — table-view state consistency
+#+OPTIONS: toc:2 num:nil
+
+[[file:../index.org][Wiki index]] · [[file:state-consistency-plan.org][Delivery plan]]
+
+The review starts from =68ee360=. The renderer contracts and public APIs live
+in the [[file:../../SCHEMA.md][schema]], the [[file:../guide.org][guide]] and the
+[[file:../../src/js/table-view.d.ts][browser declarations]].
+
+* Findings and roadmap
+
+** 1. Emacs selection integrity
+
+The stage 1 candidate reconciles marks after each delta batch. See the
+[[file:../system-design/2026-12-16-source-layout-system-design.org::*Updating a marked table in Emacs][selection walkthrough]].
+
+At the baseline, a delta could remove a marked row from a client-side table
+and leave its ID in the mark list. =table-view-apply-delta= updated the rows
+and refreshed cached payloads, while =table-view-set-rows= pruned against the
+complete row set. A stale ID could keep the gutter, count or narrowed mode
+active even when the bulk target resolver found no marked rows and fell back
+to the row at point. A bulk action could consequently target a row the user
+had never marked.
+
+Reconcile client-side marks against the final rows of the delta batch. Marked
+IDs still present in that batch retain their selection. In paged mode,
+absence from the current window can reflect a page turn or a window change.
+Preserve marks across those changes and refresh the payloads of marked rows
+that appear in the window. See the [[file:select-all-matching.org][pagination v2 proposal]]
+and the [[file:../reviews/incremental-render.org][incremental rendering invariants]].
+
+** 2. Paging and source isolation
+
+- Emacs uses one buffer-local pending record for page intent and landing.
+  A second asynchronous request overwrites it before the first delivers.
+  =table-view-set-page= and =table-view-page-error= can then apply the first
+  completion to the second request. Keep result rows, cursor or offset,
+  direction, counts, errors and point landing associated with the request
+  that produced them, or serialize requests so only the owning request can
+  complete. See [[file:../guide.org::*Server-side pagination][server-side pagination]].
+- In the browser, resetting a widget aborts the old source and configures a
+  new definition. The next remote read can inherit the old query and page.
+  Effective page size is computed at mount and remains fixed through reset.
+  Seed the request from the new definition and its initial state.
+- Repeated =End= or =Home= with point already at a page edge can change the
+  browser pager without reading the corresponding remote page. Verify the
+  source request and landing along with the pager. See the
+  [[file:../web-renderer.org][browser design]].
+
+** 3. Continuous integration coverage
+
+The [[file:../../.github/workflows/web.yml][web workflow]] runs the build and
+browser driver checks. The [[file:../../.github/workflows/haskell.yml][Haskell workflow]]
+runs style checks and builds the display-independent fallback. Add explicit
+checks for Emacs, Rust, real Chromium and the WebKitGTK branch so a passing
+job demonstrates which platform it exercised.
+
+** 4. Indexed Emacs mark lookup
+
+Rendering and pruning repeatedly scan the mark list. An isolated 8,000-row
+membership comparison took about 459 ms with the list lookup and 2.4 ms with
+a hash prototype. Benchmark the real marked render, payload refresh and bulk
+paths before and after indexing. Preserve the observed ordering and payload
+semantics across marking, narrowing and page turns.
+
+** 5. GTK feed lifecycle and Rust null values
+
+- GTK feed polling becomes ready on a load-finished event and stays ready
+  during later loads. A read advances the file timestamp before JavaScript
+  injection succeeds, which can consume a snapshot during a failed load or
+  leave a reloaded page waiting for a file change. The periodic GLib source
+  also lacks explicit teardown, and =--poll= accepts intervals outside usable
+  bounds. Cover initial load failure, reload, window closure and poll parsing
+  in the [[file:../native-window.org][native host]].
+- Rust's open and existing-row update paths stringify an explicit JSON null
+  in string cells. Insert maps it to the empty string. Align open, update
+  and insert with the crate's missing-value representation and preserve
+  omitted fields on existing-row updates. Check resulting page values,
+  filtering and null placement. See the [[file:native-accelerator.org][accelerator design]].
+
+** 6. Browser renderer modularization
+
+Use the [[file:../system-design/2026-12-16-typescript-renderer-system-design.org][TypeScript build]]
+to introduce module boundaries around responsibilities verified by the preceding
+work. Preserve the dependency-free browser script, the global and CommonJS
+exports, and the public declarations.
+
+** 7. Incremental rendering and widths
+
+Revisit the [[file:incremental-render-o1.org][mutator hints]] and
+[[file:incremental-width-maintenance.org][column-width maintenance]] proposals
+against measured full-render and incremental workloads. Keep the results
+consistent with a fresh render, including row identity, width changes, link
+rendering and the one-line-per-row invariant.
+
+** 8. Wiki and build-tree hygiene
+
+Reconcile the wiki index and issue status with delivered behavior. Update the
+ignore rules for generated artifacts in the former =native-window/dist-newstyle/=
+location. The [[file:../system-design/2026-12-16-source-layout-system-design.org][source layout]]
+documents the current Haskell delivery path.
+
+* Baseline evidence
+
+| Check | Result at =68ee360= |
+|-------+-------------------|
+| =make test= | 232 ERT tests passed |
+| =make compile= | Passed |
+| =cargo test --manifest-path src/rust/tvx/Cargo.toml= | 15 tests passed |
+| =make web-check= | Passed |
+| =make web-perf= | Passed |
+| =node src/js/detail-rows-check.cjs= | Passed in Chromium |
+| =cabal build --project-file=cabal.project.fallback= from =src/haskell/= | Passed |
+| =make native-window= | Timed out while building a dependency. GTK runtime behavior remains unverified. |

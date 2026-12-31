@@ -7,6 +7,8 @@ The [[file:../src/ts/table-view.ts][TypeScript renderer]] implements the [[file:
 [[file:system-design/2026-12-16-typescript-renderer-system-design.org][build]] emits a dependency-free [[file:../src/js/table-view.js][script]] that exposes the [[file:guide.org::*Browser renderer][browser API]].
 Treat the embedded CSS, including its comments, as code during prose edits.
 
+See the [[file:proposals/state-consistency.org][state consistency review]] for remote paging and source reset findings.
+
 * Wrapped row details
 
 A browser column declaring =detail: true= appears below its row's main cells,

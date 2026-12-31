@@ -1,0 +1,80 @@
+#+TITLE: Delivery plan — table-view state consistency
+#+OPTIONS: toc:2 num:nil
+
+[[file:../index.org][Wiki index]] · [[file:state-consistency.org][Repository review and baseline checks]]
+
+* Order and scope
+
+Deliver the eight stages in the order of the repository review. Each stage
+advances after independent review of its frozen candidate. GTK and Rust
+receive separate candidates within stage 5. The baseline is =68ee360=.
+
+| Stage | Acceptance |
+|-------+------------|
+| 1. Emacs selection | Client-side delta deletion and reset reconcile the marks and narrowed view against the final row set. Bulk targets agree with the resulting selection. Paged marks survive window changes and refresh when their IDs return. |
+| 2. Paging and source isolation | Emacs delivery owns the matching pending request and commits position on success. Browser reset seeds the new source's first request and ignores old-source completions. =Home= and =End= page turns request the corresponding data. |
+| 3. CI | Emacs, Rust, real Chromium and native GTK checks run in CI with a clear result for each exercised platform. |
+| 4. Indexed marks | Measure mark-heavy operations against the baseline. Verify membership, payload freshness and ordering across add, remove, prune and paging. |
+| 5. GTK and Rust | Exercise GTK failure, reload, shutdown and interval bounds. Independently verify common null semantics across Rust open, update and insert. |
+| 6. Browser modules | Keep the built script, global and CommonJS exports and the public declarations compatible. Exercise both browser and Node consumers. |
+| 7. Incremental render and widths | Verify incremental output against a fresh render and compare performance with a pinned baseline. |
+| 8. Wiki and hygiene | Verify the wiki map, cross-links, delivery paths and ignore rules for the old build tree. |
+
+* First increment — Emacs selection integrity
+
+The [[file:../../tests/lisp/table-view-test.el][ERT regressions]] reproduced
+stale marks on client-side delete and reset at the baseline. They also cover
+reinsertion within a batch and retention of off-page marks after a paged
+reset. The candidate passes these checks in the 236-test ERT suite.
+
+The [[file:../../src/lisp/table-view/table-view.el][Emacs renderer]] reconciles
+the selection before refreshing snapshots and rendering. The
+[[file:../system-design/2026-12-16-source-layout-system-design.org::*Updating a marked table in Emacs][Emacs walkthrough]]
+traces deletion through the selection, visible rows and action dispatch.
+
+* Second increment — paging and source isolation
+
+- For Emacs, exercise two successive page intents. If requests overlap,
+  deliver them in both orders. If requests are serialized, check which intent
+  is dispatched after the active request completes. Exercise offset and
+  keyset paging and check which rows, direction, position and point become
+  visible. Exercise failure and retry, including stale failure when requests
+  overlap. Cover synchronous delivery and existing producer usage alongside
+  the asynchronous path. Keep producer-owned ordering and the
+  successful-delivery commit point.
+- For the browser, reset from a remote page with a nonempty query and a
+  nondefault page size to a definition with different defaults. Assert the
+  new source request, abort signal and behavior when the old source delivers
+  again. Check =Home= and =End= from and within page edges in both directions,
+  at terminal boundaries, and through failure and retry. Keep local and
+  continuous navigation covered. Use real Chromium for DOM and keyboard
+  behavior.
+
+* Verification and release
+
+Follow zero-bug-policy for each defect. The reviewer records the failing
+regression and test identity first. The implementer runs the same command
+after the repair and adds the neighboring suites and checks. Freeze the
+resulting source, tests and walkthroughs together. The reviewer independently
+reruns checks, verifies the walkthrough and records PASS or findings against
+that exact candidate.
+
+Record source and test line counts before and after each relevant change.
+Starting counts are 2,043 Lisp renderer lines and 2,446 ERT lines, 5,436
+TypeScript renderer lines and 487 public declaration lines. Measure mark-heavy
+and incremental rendering workloads against the same starting source and
+inputs. Retain the timing commands and distinguish an isolated lookup from
+end-to-end rendering. For browser work, compare =make web-perf= results on the
+same runtime and run the real Chromium detail and navigation checks.
+
+Run =make compile= and =make test= for Lisp. Regenerate the browser script
+with =make web-build= and verify it with =make web-check= for TypeScript
+changes. Run Rust tests for crate changes. Run =make style-check=, the Cabal
+fallback build, and the real GTK build and smoke checks for the native host.
+Record any missing platform evidence before approval.
+
+Record user-visible changes in the changelog and use the repository's
+=make bump-version= with the agreed Lisp release increment. Version the
+standalone Rust crate independently. Include the release files and any
+generated deliverable in exact candidate review. Confirm applicable build
+and package checks before publishing.

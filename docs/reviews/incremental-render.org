@@ -6,6 +6,8 @@
 
 * Scope
 
+See the [[file:../proposals/state-consistency.org][state consistency review]] for selection integrity and follow-up work.
+
 Adversarial find→verify review of the shipped incremental render and the
 width-keep optimization in =table-view.el=:
 

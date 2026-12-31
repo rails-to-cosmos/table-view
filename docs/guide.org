@@ -238,6 +238,8 @@ with a known =id= update in place without moving).
 :PROPERTIES:
 :CUSTOM_ID: server-side-pagination
 :END:
+The [[file:proposals/state-consistency.org][state consistency review]] tracks paging request ownership.
+
 For datasets too large to hold in memory, pass a *=page-fn=* (the 5th
 argument to =table-view-display=) and a =pagination= block in the spec. The
 buffer then holds only the *current page*; sort and filter are *pushed

@@ -3,6 +3,8 @@
 
 [[file:../index.org][← Wiki index]] · related: [[file:incremental-render-o1.org][Incremental render → O(1)]]
 
+See the [[file:state-consistency.org][state consistency review]] for explicit mark integrity and paging findings.
+
 * Status
 
 *Deferred to v2* — an explicit decision taken during the server-side

@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.2.0.20261231.0 — 2026-12-31
+
+### Fixed
+
+- Clear marks for rows removed by live updates in client-side Emacs tables.
+  Removing the last mark widens the table and clears the mark gutter.
+
 ## 0.15.1.0.20261223.0 — 2026-12-23
 
 ### Fixed
