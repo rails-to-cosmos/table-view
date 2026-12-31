@@ -1,0 +1,30 @@
+name: Native WebKitGTK window
+
+on:
+  push:
+    paths: &native-paths
+      - .github/workflows/native.yml
+      - Makefile
+      - src/haskell/**
+      - src/js/table-view.js
+      - src/ts/**
+      - tests/native/**
+  pull_request:
+    paths: *native-paths
+
+jobs:
+  native-window:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.6.7'
+          cabal-version: '3.12.1.0'
+      - name: Install WebKitGTK build and display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgirepository1.0-dev libwebkit2gtk-4.1-dev xauth xvfb
+      - run: cabal update
+      - run: make dist
+      - run: bash tests/native/smoke.sh

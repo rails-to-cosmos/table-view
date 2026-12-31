@@ -12,3 +12,15 @@ jobs:
           node-version: '22'
       - run: make web-check
       - run: make web-perf
+
+  chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node src/js/detail-rows-check.cjs
+      - run: node --test tests/js/remote-paging.cjs

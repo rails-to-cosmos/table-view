@@ -55,6 +55,14 @@ and the [[file:../web-renderer.org::*Remote page turns and source reset][browser
   continuous navigation covered. Use real Chromium for DOM and keyboard
   behavior.
 
+* Third increment — continuous integration
+
+The [[file:../guide.org::*Development][development guide]] records local
+commands for the Emacs release matrix, locked Rust tests and Chromium checks.
+The [[file:../native-window.org::*Haskell checks][native build and smoke test]]
+exercise the staged WebKitGTK delivery on Ubuntu 24.04 when its inputs change.
+The fallback Haskell build and Node renderer checks remain independent jobs.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing

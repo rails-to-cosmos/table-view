@@ -1,0 +1,11 @@
+name: Rust accelerator
+
+on: [push, pull_request]
+
+jobs:
+  accelerator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo +stable test --locked --manifest-path src/rust/tvx/Cargo.toml

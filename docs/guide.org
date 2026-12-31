@@ -1114,9 +1114,24 @@ make web-build    # compile the TypeScript renderer to src/js/table-view.js
 make web-check    # check types and verify that the generated script is current
 make typecheck    # elisp-check and web-check
 make web-perf     # browser smoke tests and benchmark over 13,344 rows
-node src/js/detail-rows-check.cjs  # requires Playwright and Chromium
 cargo test --locked --manifest-path src/rust/tvx/Cargo.toml
 #+end_src
+
+The Emacs workflow runs =make compile=, =make elisp-check= and =make test=
+on 28.1 and 31.1.
+The Rust workflow runs the locked Cargo suite on stable Rust. To reproduce
+the Chromium job on a machine with Chromium's system libraries, install
+Playwright in a temporary directory.
+
+#+begin_src sh
+playwright_dir=$(mktemp -d)
+npm install --prefix "$playwright_dir" --no-save --package-lock=false playwright@1.62.1
+"$playwright_dir/node_modules/.bin/playwright" install chromium
+NODE_PATH="$playwright_dir/node_modules" node src/js/detail-rows-check.cjs
+NODE_PATH="$playwright_dir/node_modules" node --test tests/js/remote-paging.cjs
+#+end_src
+
+The [[file:native-window.org::*Haskell checks][native window checks]] use WebKitGTK under Xvfb.
 
 The [[file:../fixtures/parity/manifest.json][parity manifest]] assigns sort and render vectors to both harnesses.
 The browser also runs query and query-sort vectors. Emacs uses a plain

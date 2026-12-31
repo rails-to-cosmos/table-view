@@ -37,7 +37,21 @@ imports or declarations in each branch.
 CI runs the style checks and builds the fallback. From =src/haskell/=,
 run =cabal build --project-file=cabal.project.fallback= to compile without
 GTK or a display. The fallback prints the URL and ignores the feed.
-Emacs and JavaScript checks run independently of GTK.
+
+The [[file:../.github/workflows/native.yml][native workflow]] runs when the host,
+browser renderer, build or native smoke test changes. On Ubuntu 24.04,
+install =libgirepository1.0-dev=, =libwebkit2gtk-4.1-dev=, =xauth= and =xvfb=.
+From the repository root, build and test the staged delivery.
+
+#+begin_src sh
+cabal update
+make dist
+bash tests/native/smoke.sh
+#+end_src
+
+The smoke test loads a local page under Xvfb. It checks a row rendered by
+the packaged JavaScript and uses the WebKit quit message handler to close
+the window and report success.
 
 * Page and window
 

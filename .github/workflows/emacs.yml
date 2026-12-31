@@ -1,0 +1,19 @@
+name: Emacs renderer
+
+on: [push, pull_request]
+
+jobs:
+  renderer:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        emacs: ['28.1', '31.1']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: purcell/setup-emacs@33a4ea626dc25fe739ed1a25c0635b3b4577362e
+        with:
+          version: ${{ matrix.emacs }}
+      - run: make compile
+      - run: make elisp-check
+      - run: make test

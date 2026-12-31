@@ -2,6 +2,7 @@
 
 (require 'ert)
 (require 'table-view)
+(require 'text-property-search)
 
 
 (defconst tv-test--spec-json
