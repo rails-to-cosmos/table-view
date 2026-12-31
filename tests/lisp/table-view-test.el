@@ -2382,6 +2382,75 @@ this proves that output is byte- and text-property-identical to a full redraw."
 (defun tv-test--stream-row (id name &optional count)
   `((id . ,id) (cells . ((name . ,name) (count . ,(or count 1)) (status . "ok")))))
 
+(ert-deftest tv-test-stream-filtered-width-reuse ()
+  (tv-test--with-table
+    (table-view-filter "a")
+    (let ((cache table-view--widths-cache))
+      (table-view-upsert-row buf (tv-test--stream-row "b" "bay"))
+      (should (eq cache table-view--widths-cache)))
+    (tv-test--check-stream-render)))
+
+(ert-deftest tv-test-stream-narrowed-width-reuse ()
+  (tv-test--with-table
+    (table-view-mark-all)
+    (table-view-narrow-toggle)
+    (let ((cache table-view--widths-cache))
+      (table-view-upsert-row buf (tv-test--stream-row "b" "bay"))
+      (should (eq cache table-view--widths-cache)))
+    (tv-test--check-stream-render)))
+
+(ert-deftest tv-test-stream-paged-width-reuse ()
+  (tv-test--with-paged 10 3
+    (table-view-set-page buf (list (tv-test--stream-row "r1" "one")
+                                   (tv-test--stream-row "r2" "longest")))
+    (let ((cache table-view--widths-cache))
+      (table-view-upsert-row buf (tv-test--stream-row "r1" "new"))
+      (should (eq cache table-view--widths-cache)))
+    (tv-test--render-equals-full)))
+
+(ert-deftest tv-test-stream-legend-reflow ()
+  (tv-test--with-table
+    (cl-letf (((symbol-function 'table-view--legend-lines)
+               (lambda () '("line one" "line two"))))
+      (table-view-upsert-row buf (tv-test--stream-row "b" "bay"))
+      (tv-test--check-stream-render))
+    (table-view-delete-row buf "b")
+    (tv-test--check-stream-render)))
+
+(ert-deftest tv-test-stream-tied-maxima-skip-diff ()
+  (tv-test--with-table
+    (let ((cache table-view--widths-cache)
+          (buf (current-buffer)))
+      (cl-letf (((symbol-function 'table-view--scan-column-width)
+                 (lambda (&rest _) (ert-fail "Unexpected column rescan")))
+                ((symbol-function 'table-view--render-incremental)
+                 (lambda (&rest _) (ert-fail "Unexpected full sequence diff")))
+                ((symbol-function 'table-view--render-full)
+                 (lambda (&rest _) (ert-fail "Unexpected full redraw"))))
+        (table-view-upsert-row buf (tv-test--stream-row "d" "another"))
+        (table-view-upsert-row buf (tv-test--stream-row "e" "seventh"))
+        (table-view-upsert-row buf (tv-test--stream-row "c" "tiny"))
+        (should (table-view-delete-row buf "d"))
+        (should (eq cache table-view--widths-cache)))
+      (tv-test--check-stream-render)
+      (should (table-view-delete-row buf "e"))
+      (should (= (alist-get "name" table-view--widths-cache nil nil #'equal) 5))
+      (tv-test--check-stream-render))))
+
+(ert-deftest tv-test-stream-unique-max-to-header ()
+  (tv-test--with-table
+    (let ((buf (current-buffer)))
+      (table-view-set-rows buf (list (tv-test--stream-row "a" "only maximum")
+                                     (tv-test--stream-row "b" "x")))
+      (cl-letf (((symbol-function 'table-view--widths)
+                 (lambda (&rest _) (ert-fail "Unexpected all-column measurement"))))
+        (table-view-upsert-row buf (tv-test--stream-row "a" "four"))
+        (should (= (alist-get "name" table-view--widths-cache nil nil #'equal) 4))
+        (let ((cache table-view--widths-cache))
+          (should (table-view-delete-row buf "a"))
+          (should (eq cache table-view--widths-cache))))
+      (tv-test--check-stream-render))))
+
 (ert-deftest tv-test-stream-maxima-and-header-floors ()
   (tv-test--with-table
     (let ((buf (current-buffer)))

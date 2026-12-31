@@ -24,10 +24,6 @@ The [[file:term.org][terminal renderer]] is a prototype outside this repository.
 Ideas surfaced but intentionally not built yet, each with enough design to pick
 up later.
 
-- [[file:proposals/incremental-render-o1.org][Incremental render → O(1) via mutator hints]] :: reduce streaming
-  edits from O(rows) to O(changed).
-- [[file:proposals/incremental-width-maintenance.org][Incremental column-width maintenance]] :: avoid the full width
-  recompute when a max-holding row changes.
 - [[file:proposals/select-all-matching.org][Bulk “select all matching” (server pagination v2)]] :: act on the
   whole filtered result set without loading it.
 - [[file:term.org][Term renderer (brick/vty console TUI)]] :: a second renderer written
@@ -38,6 +34,9 @@ up later.
 
 Design records for features already in the package.
 
+- [[file:proposals/incremental-render-o1.org][Single-row render splices]] and
+  [[file:proposals/incremental-width-maintenance.org][incremental column widths]]
+  cover the streaming edit paths.
 - [[file:proposals/browser-palettes.org][Shared browser palettes]] cover automatic and explicit theme selection.
 - [[file:proposals/nulls-ordering.org][Nulls-first / nulls-last ordering]] :: place empty cells at the top
   or the bottom of a sort, independent of direction; the four-stage =^= cycle
@@ -100,8 +99,8 @@ docs/
   proposals/
     state-consistency.org             repository review and roadmap
     state-consistency-plan.org        staged delivery and acceptance
-    incremental-render-o1.org        ┐ perf follow-ups, cross-linked
-    incremental-width-maintenance.org ┘
+    incremental-render-o1.org        single-row render splices
+    incremental-width-maintenance.org incremental column widths
     select-all-matching.org          pagination v2
     nulls-ordering.org               shipped: nulls-first/last sort
   web-renderer.org                shipped: table-view.js design rationale

@@ -1,7 +1,7 @@
 #+TITLE: Proposal — Bulk “select all matching” (server pagination v2)
 #+OPTIONS: toc:nil num:nil
 
-[[file:../index.org][← Wiki index]] · related: [[file:incremental-render-o1.org][Incremental render → O(1)]]
+[[file:../index.org][← Wiki index]] · related: [[file:incremental-render-o1.org][Single-row render splices]]
 
 See the [[file:state-consistency.org][state consistency review]] for explicit mark integrity and paging findings.
 

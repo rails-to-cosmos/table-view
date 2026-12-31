@@ -1,51 +1,33 @@
-#+TITLE: Proposal — Incremental column-width maintenance
+#+TITLE: Incremental column-width maintenance
 #+OPTIONS: toc:nil num:nil
 
-[[file:../index.org][← Wiki index]] · related: [[file:incremental-render-o1.org][Incremental render → O(1)]]
-
-* Status
-
-See the [[file:state-consistency.org][state consistency roadmap]] for sequencing and performance verification.
-
-*Deferred.*  Correct today via a conservative recompute; this proposal removes
-that recompute for update-heavy and uniform-width tables.
+[[file:../index.org][Wiki index]] · [[file:incremental-render-o1.org][Single-row render splices]] ·
+[[file:../reviews/incremental-render.org::*Streaming a single row][Streaming walkthrough]]
 
 * Background
 
-Column widths are cached (=table-view--widths-cache=) and reused on renders
-that cannot change them.  On upsert, =table-view--upsert-keeps-widths-p= keeps
-the cache when the change cannot alter any column max — an append that fits, or
-an update of a row that is strictly below every column's max.  Otherwise it
-=table-view--invalidate-widths= and the next render recomputes /all/ widths:
-=O(rows)=, ~40 ms at 2000 rows.
+Previously, an append that fit the current widths or an edit below the
+maximum could keep the cache. Replacing a row at a column maximum required
+a complete width scan, even if another row still held the same maximum.
 
-That recompute fires whenever the changed/removed row *held* a column's max —
-we cannot tell whether it was the /unique/ holder.  In a uniform-width table
-every row is at the max, so every update recomputes.
+* Implementation
 
-* Proposal
+The fresh scan calculates the display width and maximum holder count
+together for each column. The header contributes one permanent holder
+when it is at the maximum. A fitting append, replacement or deletion
+adjusts the count and retains the width alist by identity if the widths
+stay the same. A larger cell supplies a new maximum. When the last holder
+of a maximum is removed, only that column is scanned again. The old width
+alist continues to describe the content currently drawn until rendering
+uses the recalculated widths.
 
-Track, per column, the current max width *and how many rows hold it*.
+* Cost and verification
 
-- =table-view--width-max= : alist =key → (WIDTH . COUNT)=.
-- Maintain incrementally alongside the rows:
-  - =set-rows= builds it in the same pass as the widths.
-  - *insert* a cell: if its width > =WIDTH=, replace with =(w . 1)=; if =eq=
-    =WIDTH=, bump =COUNT=.
-  - *remove/replace* a cell: if the old width =eq= =WIDTH=, decrement =COUNT=;
-    when =COUNT= reaches 0 the max has dropped — recompute *only that column's*
-    max (one column scan), not the whole table.
-- Net: every edit is =O(1)= except removing/replacing the /unique/ max holder
-  of a column, which costs one =O(rows)= scan of that single column.
+Holder counts belong to the same visible rows as the cached widths.
+In filtered, narrowed and paged views, an upsert adjusts a holder count
+only for rows visible before or after the change, respectively.
+Other changes invalidate them together. The width consistency tests
+compare the cache with a fresh measurement after edits.
 
-* Trade-offs
-
-- More buffer-local state to keep in sync with the rows.  Pin it with the
-  existing width-cache-consistency invariant test (the cache must always equal
-  a fresh computation).
-- Marginal benefit for tables that rarely update, or that page server-side.
-
-* See also
-
-- [[file:incremental-render-o1.org][Incremental render → O(1)]] — the render-side counterpart; together they make
-  a streaming update fully =O(1)=.
+Width maintenance visits each column for a single-row edit. Removing a
+unique maximum can still scan every row in the affected column.

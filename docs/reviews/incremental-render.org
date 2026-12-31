@@ -2,7 +2,7 @@
 #+OPTIONS: toc:nil num:nil
 
 [[file:../index.org][← Wiki index]] · follow-ups:
-[[file:../proposals/incremental-render-o1.org][O(1) render]], [[file:../proposals/incremental-width-maintenance.org][width maintenance]]
+[[file:../proposals/incremental-render-o1.org][single-row splices]], [[file:../proposals/incremental-width-maintenance.org][width maintenance]]
 
 * Scope
 
@@ -91,3 +91,26 @@ the resulting rows and uses the new width before drawing them. A single
 match or append still uses the width-keep check. The
 =tv-test-stream-duplicate-id-shrink= regression compares the results with
 freshly measured widths and a full redraw.
+
+* Streaming a single row
+
+Start with two rows that both have a seven-column-wide name. Append a
+third row whose name fits, then update one of the maximum holders to
+=tiny=. The producer's upsert records the changed row index while walking
+the list. The width cache keeps the current width and updates the holder
+count. The render receives the edit with the old and new row objects,
+checks the layout against the drawn buffer and splices only that row.
+Point follows its row ID when it still exists.
+
+If the next edit removes the last seven-column-wide name, the renderer
+rescans the name column against its header floor. A width change causes
+a full redraw. The previous width alist still describes the old layout
+until the redraw completes.
+
+A shaped view or a batch that replaces duplicate IDs uses the prefix
+and suffix comparison for row changes when the layout still matches. For
+a single upsert in a shaped view, width maintenance checks whether the
+old and replacement rows are visible in their respective views.
+A new help legend, mark gutter, column layout or link rendering mode
+causes a full redraw. The streaming regressions compare buffer text and
+properties and cached widths with independent full redraws.

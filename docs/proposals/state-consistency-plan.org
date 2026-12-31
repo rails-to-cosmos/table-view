@@ -97,6 +97,13 @@ traces width invalidation after replacing several rows. Verify cached widths
 and rendered output against a fresh computation before measuring the
 streaming optimization.
 
+The [[file:../reviews/incremental-render.org::*Streaming a single row][streaming walkthrough]]
+traces the single-row splice and holder counts through both a fitting edit
+and the loss of a column maximum. Compare append, below-maximum replacement,
+tied-maximum replacement, unique-maximum loss and deletion on the same
+starting rows. The list walk and column rescans remain visible in the
+workload measurements.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing

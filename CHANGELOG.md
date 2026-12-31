@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20261231.0 — 2026-12-31
+
+### Improved
+
+- Splice eligible Emacs row updates directly and maintain cached column
+  widths incrementally. Losing a unique maximum rescans its column.
+
 ## 0.15.4.0.20261231.0 — 2026-12-31
 
 ### Fixed

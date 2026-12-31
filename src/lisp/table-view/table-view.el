@@ -5,7 +5,7 @@
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.4.0.20261231.0
+;; Version: 0.15.4.1.20261231.0
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT
@@ -681,9 +681,13 @@ narrowed), then restricted to the current filter."
 (defvar-local table-view--widths-cache nil
   "Cached column-width alist, reused across renders that cannot change it.")
 
+(defvar-local table-view--width-counts nil
+  "Maximum holder counts in column order, including each header.")
+
 (defun table-view--invalidate-widths ()
   "Drop the cached column widths so the next render recomputes them."
-  (setq table-view--widths-cache nil))
+  (setq table-view--widths-cache nil
+        table-view--width-counts nil))
 
 (defvar-local table-view--rendered-rows nil
   "The row objects currently drawn in the buffer, in order.")
@@ -694,45 +698,67 @@ narrowed), then restricted to the current filter."
 (defvar-local table-view--rendered-marks-active nil
   "Whether the mark gutter is present in the current buffer content.")
 
+(defvar-local table-view--rendered-legend nil
+  "Help legend lines in the current buffer content.")
+
 (defun table-view--cell-width (col row)
   "Screen width of COL's cell in ROW (its displayed text, links reduced)."
   (string-width (table-view--cell-text col (table-view--cell row (alist-get 'key col)))))
 
-(defun table-view--upsert-keeps-widths-p (old new)
-  "Non-nil when upserting NEW cannot change any cached column width.
-OLD is the row being replaced, or nil for an append.  A column's width is
-unchanged when NEW's cell fits the current width AND -- for a replacement --
-OLD's cell was strictly below it (so removing OLD cannot shrink the column).
-Conservative: if OLD sat at a column's max, the width is recomputed."
-  (and table-view--widths-cache
-       (cl-every
-        (lambda (col)
-          (let ((w (or (alist-get (alist-get 'key col) table-view--widths-cache
-                                  nil nil #'equal)
-                       0)))
-            (and (<= (table-view--cell-width col new) w)
-                 (or (null old) (< (table-view--cell-width col old) w)))))
-        (table-view--columns table-view--spec))))
+(defun table-view--scan-column-width (col rows)
+  "Return the display width and maximum holder count for COL over ROWS."
+  (let ((sym (intern (alist-get 'key col)))
+        (links (table-view--links-p col))
+        (width (string-width (alist-get 'header col)))
+        (count 1))
+    (dolist (row rows)
+      (let* ((s (table-view--str (alist-get sym (alist-get 'cells row))))
+             (cw (string-width (if (and links (string-search "[[" s))
+                                   (table-view--delink s) s))))
+        (cond ((> cw width) (setq width cw count 1))
+              ((= cw width) (cl-incf count)))))
+    (cons width count)))
 
-(defun table-view--widths (spec rows)
+(defun table-view--widths (spec rows &optional cache-counts)
   "Return alist of column-key -> display width for SPEC over ROWS.
-Per-column constants (cell symbol, link flag, header width) are hoisted out of
-the row loop, and `table-view--delink' is probed only for a cell containing
-\"[[\" (its result is identity otherwise), so a link-free cell costs just
-`table-view--str' + `string-width'."
-  (mapcar
-   (lambda (col)
-     (let* ((key (alist-get 'key col))
-            (sym (intern key))
-            (links (table-view--links-p col))
-            (w (string-width (alist-get 'header col))))
-       (dolist (row rows)
-         (let* ((s (table-view--str (alist-get sym (alist-get 'cells row))))
-                (cw (string-width (if (and links (string-search "[[" s))
-                                      (table-view--delink s) s))))
-           (when (> cw w) (setq w cw))))
-       (cons key w)))
-   (table-view--columns spec)))
+Store maximum holder counts when CACHE-COUNTS is non-nil."
+  (let* (counts
+         (widths
+          (mapcar (lambda (col)
+                    (let ((maxima (table-view--scan-column-width col rows)))
+                      (when cache-counts (push (cdr maxima) counts))
+                      (cons (alist-get 'key col) (car maxima))))
+                  (table-view--columns spec))))
+    (when cache-counts (setq table-view--width-counts (nreverse counts)))
+    widths))
+
+(defun table-view--update-widths (spec rows old new)
+  "Maintain cached widths after replacing OLD with NEW in ROWS for SPEC."
+  (when (and table-view--widths-cache table-view--width-counts)
+    (let* (changed
+           (widths
+            (cl-loop for col in (table-view--columns spec)
+                     for entry in table-view--widths-cache
+                     for holders on table-view--width-counts
+                     for width = (cdr entry)
+                     for cw = (if new (table-view--cell-width col new) -1)
+                     collect
+                     (let ((count (car holders))
+                           (next width))
+                       (if (> cw width)
+                           (setq next cw count 1)
+                         (when (and old (= (table-view--cell-width col old) width))
+                           (cl-decf count))
+                         (when (= cw width) (cl-incf count))
+                         (when (zerop count)
+                           (let ((maxima (table-view--scan-column-width col rows)))
+                             (setq next (car maxima) count (cdr maxima)))))
+                       (setcar holders count)
+                       (if (= next width)
+                           entry
+                         (setq changed t)
+                         (cons (car entry) next))))))
+      (when changed (setq table-view--widths-cache widths)))))
 
 (defun table-view--pad (s width align)
   "Pad string S to WIDTH, right-justified when ALIGN is \"right\"."
@@ -869,9 +895,10 @@ N equal to the row count returns the position just past the last row."
     (point)))
 
 (defun table-view--render-full (spec rows widths)
-  "Erase the buffer and redraw everything from SPEC, ROWS, and WIDTHS."
+  "Erase the buffer and redraw everything from SPEC, ROWS and WIDTHS."
   (let ((line (line-number-at-pos))
-        (id (get-text-property (point) 'table-view-id)))
+        (id (get-text-property (point) 'table-view-id))
+        (legend (table-view--legend-lines)))
     (erase-buffer)
     (insert (propertize (or (alist-get 'title spec) "Table")
                         'face '(:weight bold :height 1.1))
@@ -880,7 +907,7 @@ N equal to the row count returns the position just past the last row."
     (let ((subtitle (alist-get 'subtitle spec)))
       (when (and subtitle (not (string-empty-p subtitle)))
         (insert subtitle "\n")))
-    (dolist (line (table-view--legend-lines))
+    (dolist (line legend)
       (insert (propertize line 'face 'shadow) "\n"))
     (insert "\n")
     (insert (table-view--header-string spec widths) "\n")
@@ -889,6 +916,24 @@ N equal to the row count returns the position just past the last row."
         (insert (propertize "  (no rows)\n" 'face 'shadow))
       (dolist (row rows)
         (table-view--insert-row spec row widths)))
+    (setq table-view--rendered-legend legend)
+    (table-view--remember-render rows widths)
+    (unless (and id (table-view--goto-id id))
+      (goto-char (point-min))
+      (forward-line (1- line)))))
+
+(defun table-view--splice-render (spec rows widths start end inserted)
+  "Draw INSERTED rows from START to END and record SPEC, ROWS and WIDTHS."
+  (table-view--refresh-hint)
+  (let ((id (get-text-property (point) 'table-view-id))
+        (line (line-number-at-pos))
+        (beg (table-view--nth-row-pos start)))
+    (goto-char beg)
+    (forward-line (- end start))
+    (delete-region beg (point))
+    (goto-char beg)
+    (dolist (row inserted)
+      (table-view--insert-row spec row widths))
     (table-view--remember-render rows widths)
     (unless (and id (table-view--goto-id id))
       (goto-char (point-min))
@@ -901,50 +946,57 @@ against `table-view--rendered-rows' by a common prefix and suffix (rows are
 compared by object identity, so a replaced/added/removed/reordered row falls
 into the rewritten middle).  Only called by `table-view--render' when the
 header layout -- columns, widths, and mark-gutter presence -- is unchanged."
-  (table-view--refresh-hint)
   (let* ((old (vconcat table-view--rendered-rows))
          (new (vconcat rows))
          (no (length old)) (nn (length new))
-         (id (get-text-property (point) 'table-view-id))
-         (line (line-number-at-pos))
          (p 0) (s 0))
     (while (and (< p no) (< p nn) (eq (aref old p) (aref new p)))
       (setq p (1+ p)))
     (while (and (< s (- no p)) (< s (- nn p))
                 (eq (aref old (- no 1 s)) (aref new (- nn 1 s))))
       (setq s (1+ s)))
-    (let ((beg (table-view--nth-row-pos p))
-          (end (table-view--nth-row-pos (- no s)))
-          (inhibit-read-only t))
-      (delete-region beg end)
-      (goto-char beg)
-      (cl-loop for i from p below (- nn s)
-               do (table-view--insert-row spec (aref new i) widths)))
-    (table-view--remember-render rows widths)
-    (unless (and id (table-view--goto-id id))
-      (goto-char (point-min))
-      (forward-line (1- line)))))
+    (table-view--splice-render spec rows widths p (- no s)
+                               (cl-loop for i from p below (- nn s) collect (aref new i)))))
 
-(defun table-view--render (&optional full)
+(defun table-view--stream-edit-p ()
+  "Return non-nil when the rows are drawn directly in their current order."
+  (and (eq table-view--rows table-view--rendered-rows)
+       (eq (table-view--columns table-view--spec) table-view--rendered-columns)
+       (not (or (table-view--paged-p) table-view--filter table-view--narrowed))))
+
+(defun table-view--render (&optional full edit)
   "Re-render the current buffer from spec + rows.
 Renders rows in their current order; sorting is explicit (see
 `table-view--sort-rows'), so a row updated by an action stays in place.
 Rewrites only the changed rows when the header layout (columns, widths, and
 mark-gutter presence) is unchanged, else redraws the whole buffer.  FULL
-forces a full redraw.  Keeps point on the same row id when possible, else
-on the same line number."
+forces a full redraw.  EDIT describes one row change (INDEX OLD NEW).
+A nil INDEX uses the general diff and maintains widths for visible rows.
+Keeps point on the same row id when possible, else on the same line number."
   (table-view--link-cache-check)        ; a render-links flip forces a full redraw
   (let* ((spec table-view--spec)
          (rows (table-view--visible-rows))
-         (widths (or table-view--widths-cache
-                     (setq table-view--widths-cache (table-view--widths spec rows))))
+         (legend (table-view--legend-lines))
          (inhibit-read-only t))
-    (if (and (not full) table-view--rendered-rows rows
-             (eq (table-view--columns spec) table-view--rendered-columns)
-             (eq (table-view--marks-active-p) table-view--rendered-marks-active)
-             (equal widths table-view--rendered-widths))
-        (table-view--render-incremental spec rows widths)
-      (table-view--render-full spec rows widths))))
+    (when edit
+      (pcase-let ((`(,index ,old ,new) edit))
+        (unless index
+          (unless (memq old table-view--rendered-rows) (setq old nil))
+          (unless (memq new rows) (setq new nil)))
+        (when (or old new) (table-view--update-widths spec rows old new))))
+    (let ((widths (or (and table-view--width-counts table-view--widths-cache)
+                      (setq table-view--widths-cache (table-view--widths spec rows t)))))
+      (if (and (not full) table-view--rendered-rows rows
+               (eq (table-view--columns spec) table-view--rendered-columns)
+               (eq (table-view--marks-active-p) table-view--rendered-marks-active)
+               (equal legend table-view--rendered-legend)
+               (equal widths table-view--rendered-widths))
+          (if (car edit)
+              (pcase-let ((`(,index ,old ,new) edit))
+                (table-view--splice-render spec rows widths index (+ index (if old 1 0))
+                                           (and new (list new))))
+            (table-view--render-incremental spec rows widths))
+        (table-view--render-full spec rows widths)))))
 
 (defun table-view--refresh-hint ()
   "Rewrite the hint line (line 2) in place -- e.g. after the marked count
@@ -1993,26 +2045,32 @@ instead of enumerating rows it has not loaded.  This is the seam a future
     (when (buffer-live-p buf)
       (with-current-buffer buf
         (setq row (car (table-view--compute-cells (list row) table-view--spec)))
-        (let ((id (alist-get 'id row)) old multiple)
+        (let ((id (alist-get 'id row))
+              (direct (table-view--stream-edit-p))
+              (index 0)
+              first old multiple)
           (setq table-view--rows
                 (mapcar (lambda (r)
-                          (if (equal (alist-get 'id r) id)
-                              (progn
-                                (when old (setq multiple t))
-                                (setq old r)
-                                row)
-                            r))
+                          (prog1
+                              (if (equal (alist-get 'id r) id)
+                                  (progn
+                                    (if old (setq multiple t) (setq old r first index))
+                                    row)
+                                r)
+                            (cl-incf index)))
                         table-view--rows))
           (unless old
-            (setq table-view--rows (nconc table-view--rows (list row))))
+            (setq first index
+                  table-view--rows (nconc table-view--rows (list row))))
           (when-let* ((marked (table-view--mark-entry id)))
-            (when (and table-view--narrowed (null old))
+            (when (and (table-view--paged-p) table-view--narrowed)
               (setq old (cdr marked)))
             (setcdr marked row))
-          (unless (and (not multiple)
-                       (table-view--upsert-keeps-widths-p old row))
-            (table-view--invalidate-widths))
-          (table-view--render))))))
+          (if multiple
+              (progn
+                (table-view--invalidate-widths)
+                (table-view--render))
+            (table-view--render nil (list (and direct first) old row))))))))
 
 (defun table-view-delete-row (buffer id)
   "Remove the row whose id is ID from table-view BUFFER (a buffer or name).
@@ -2025,21 +2083,33 @@ calls this only on success, so the row survives if that work fails."
   (let ((buf (get-buffer buffer)))
     (when (buffer-live-p buf)
       (with-current-buffer buf
-        (when (cl-find id table-view--rows
-                       :key (lambda (r) (alist-get 'id r)) :test #'equal)
-          (let* ((visible (table-view--visible-rows))
-                 (vpos (cl-position id visible
-                                    :key (lambda (r) (alist-get 'id r)) :test #'equal))
-                 (target (and vpos
-                              (alist-get 'id (or (nth (1+ vpos) visible)
-                                                 (and (> vpos 0) (nth (1- vpos) visible)))))))
-            (setq table-view--rows
-                  (cl-remove id table-view--rows
-                             :key (lambda (r) (alist-get 'id r)) :test #'equal))
+        (let* ((direct (table-view--stream-edit-p))
+               first old multiple target previous
+               (rows (cl-loop for tail on table-view--rows
+                              for row = (car tail)
+                              for index from 0
+                              if (equal id (alist-get 'id row))
+                              do (if old
+                                     (setq multiple t)
+                                   (setq old row first index
+                                         target (alist-get 'id (or (cadr tail) previous))))
+                              else collect row
+                              do (setq previous row))))
+          (when old
+            (unless direct
+              (let* ((visible (table-view--visible-rows))
+                     (vpos (cl-position id visible
+                                        :key (lambda (r) (alist-get 'id r)) :test #'equal)))
+                (setq target (and vpos
+                                  (alist-get 'id (or (nth (1+ vpos) visible)
+                                                     (and (> vpos 0) (nth (1- vpos) visible))))))))
+            (setq table-view--rows rows)
             (table-view--remove-mark id)
-            (table-view--prune-marks)
-            (table-view--invalidate-widths)
-            (table-view--render)
+            (if (and direct (not multiple))
+                (table-view--render nil (list first old nil))
+              (table-view--prune-marks)
+              (table-view--invalidate-widths)
+              (table-view--render))
             (when target (table-view--goto-id target))
             t))))))
 
