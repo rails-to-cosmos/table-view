@@ -5,7 +5,7 @@
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.3.0.20261231.1
+;; Version: 0.15.3.1.20261231.0
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT
@@ -77,6 +77,9 @@ The sort status and any spec `subtitle' stay visible regardless.")
 In paged mode a marked row leaves `table-view--rows' when you turn the
 page, so its payload is cached here; this is what lets marks, narrow,
 and bulk span pages.")
+
+(defvar-local table-view--mark-index nil
+  "Hash table of row IDs to the corresponding mark-cache entries.")
 
 
 (defvar-local table-view--page-fn nil
@@ -342,25 +345,22 @@ A marked row that reappears in the current rows updates its cache snapshot, so
 bulk actions and the narrowed render see its post-update data."
   (when table-view--mark-cache
     (dolist (r table-view--rows)
-      (let ((cell (assoc (alist-get 'id r) table-view--mark-cache)))
+      (let ((cell (table-view--mark-entry (alist-get 'id r))))
         (when cell (setcdr cell r))))))
 
 (defun table-view--strip-cell-everywhere (key)
   "Drop column KEY's cell from `table-view--rows' and the paged mark-cache."
-  (setq table-view--rows (table-view--strip-cell table-view--rows key)
-        table-view--mark-cache
-        (mapcar (lambda (c) (cons (car c) (car (table-view--strip-cell (list (cdr c)) key))))
-                table-view--mark-cache)))
+  (setq table-view--rows (table-view--strip-cell table-view--rows key))
+  (dolist (entry table-view--mark-cache)
+    (setcdr entry (car (table-view--strip-cell (list (cdr entry)) key)))))
 
 (defun table-view--materialise-cells ()
   "Fill `value-fn' columns' cells in `table-view--rows' AND the mark-cache.
 The mark-cache holds the row snapshots a paged/narrowed view renders from, so a
 runtime-added column must be materialised there as well."
-  (setq table-view--rows (table-view--compute-cells table-view--rows table-view--spec)
-        table-view--mark-cache
-        (mapcar (lambda (c)
-                  (cons (car c) (car (table-view--compute-cells (list (cdr c)) table-view--spec))))
-                table-view--mark-cache)))
+  (setq table-view--rows (table-view--compute-cells table-view--rows table-view--spec))
+  (dolist (entry table-view--mark-cache)
+    (setcdr entry (car (table-view--compute-cells (list (cdr entry)) table-view--spec)))))
 
 
 (defvar table-view-comparators nil
@@ -589,15 +589,47 @@ changes -- a render-links flip, a column add/remove -- clear the cache."
                              (table-view--columns table-view--spec) "\n"))
                  cache))))
 
+(defun table-view--ensure-mark-index ()
+  "Return the mark index, initializing it from existing snapshots."
+  (or table-view--mark-index
+      (let ((index (make-hash-table :test 'equal)))
+        (dolist (entry table-view--mark-cache)
+          (puthash (car entry) entry index))
+        (setq table-view--mark-index index))))
+
+(defun table-view--mark-entry (id)
+  "Return the cached mark entry for ID."
+  (when table-view--marks
+    (gethash id (table-view--ensure-mark-index))))
+
 (defun table-view--marked-p (id)
   "Non-nil when the row with ID is marked."
-  (and (member id table-view--marks) t))
+  (and (table-view--mark-entry id) t))
+
+(defun table-view--add-mark (row)
+  "Mark ROW and cache its snapshot by ID."
+  (let* ((id (alist-get 'id row))
+         (index (table-view--ensure-mark-index)))
+    (unless (gethash id index)
+      (let ((entry (cons id row)))
+        (puthash id entry index)
+        (push entry table-view--mark-cache)
+        (push id table-view--marks)))))
+
+(defun table-view--widen-if-unmarked ()
+  "Clear narrowing and release the index after the last mark disappears."
+  (unless table-view--marks
+    (setq table-view--narrowed nil
+          table-view--mark-index nil)))
 
 (defun table-view--remove-mark (id)
   "Remove the mark and cached payload for ID."
+  (when table-view--mark-index
+    (remhash id table-view--mark-index))
   (setq table-view--marks (delete id table-view--marks)
         table-view--mark-cache
-        (cl-remove id table-view--mark-cache :key #'car :test #'equal)))
+        (cl-remove id table-view--mark-cache :key #'car :test #'equal))
+  (table-view--widen-if-unmarked))
 
 (defun table-view--marks-active-p ()
   "Non-nil when any row is marked, so the mark column is shown."
@@ -609,14 +641,19 @@ Widen the view when the last mark disappears.  In paged mode, retain
 marks and snapshots for rows outside the loaded page."
   (when (and (not (table-view--paged-p))
              (or table-view--marks table-view--mark-cache))
-    (let ((ids (make-hash-table :test 'equal)))
+    (let ((ids (make-hash-table :test 'equal))
+          (index (table-view--ensure-mark-index)))
       (dolist (row table-view--rows)
         (puthash (alist-get 'id row) t ids))
-      (cl-flet ((present-p (id) (gethash id ids)))
-        (setq table-view--marks (cl-remove-if-not #'present-p table-view--marks)
-              table-view--mark-cache
-              (cl-remove-if-not #'present-p table-view--mark-cache :key #'car)))))
-  (unless table-view--marks (setq table-view--narrowed nil)))
+      (setq table-view--marks
+            (cl-remove-if-not (lambda (id) (gethash id ids)) table-view--marks)
+            table-view--mark-cache
+            (cl-remove-if (lambda (id)
+                            (unless (gethash id ids)
+                              (remhash id index)
+                              t))
+                          table-view--mark-cache :key #'car))))
+  (table-view--widen-if-unmarked))
 
 (defun table-view--visible-rows ()
   "Rows to render.
@@ -1418,14 +1455,10 @@ complement of `table-view-layout''s `:sort'."
         (was-narrowed table-view--narrowed))
     (if (null id)
         (message "Point is not on a row")
-      (let ((marked (table-view--marked-p id)))
-        (when (or marked allow-add)
-          (if marked
-              (table-view--remove-mark id)
-            (push id table-view--marks)
-            (when-let* ((row (get-text-property (point) 'table-view-row)))
-              (push (cons id row) table-view--mark-cache)))
-          (table-view--prune-marks)))
+      (cond ((table-view--marked-p id) (table-view--remove-mark id))
+            (allow-add
+             (when-let* ((row (get-text-property (point) 'table-view-row)))
+               (table-view--add-mark row))))
       (when was-narrowed (table-view--invalidate-widths))
       (table-view--rerender-after-mark was-active)
       (table-view--move-row 1))))
@@ -1460,17 +1493,15 @@ Complements `U' (unmark all)."
     (if (null rows)
         (message "No rows to mark")
       (dolist (row rows)
-        (let ((id (alist-get 'id row)))
-          (unless (member id table-view--marks)
-            (push id table-view--marks)
-            (push (cons id row) table-view--mark-cache))))
+        (table-view--add-mark row))
       (table-view--render t)
       (message "Marked %d rows" (length table-view--marks)))))
 
 (defun table-view-unmark-all ()
   "Remove every mark (and its cached payload), widening a narrowed view."
   (interactive)
-  (setq table-view--marks nil table-view--narrowed nil table-view--mark-cache nil)
+  (setq table-view--marks nil table-view--mark-cache nil)
+  (table-view--widen-if-unmarked)
   (table-view--invalidate-widths)       ; a narrowed view widens back to all rows
   (table-view--render)
   (message "Marks cleared"))
@@ -1971,7 +2002,7 @@ instead of enumerating rows it has not loaded.  This is the seam a future
                         table-view--rows))
           (unless old
             (setq table-view--rows (nconc table-view--rows (list row))))
-          (when-let* ((marked (assoc id table-view--mark-cache)))
+          (when-let* ((marked (table-view--mark-entry id)))
             (when (and table-view--narrowed (null old))
               (setq old (cdr marked)))
             (setcdr marked row))

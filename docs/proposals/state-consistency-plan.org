@@ -63,6 +63,14 @@ The [[file:../native-window.org::*Haskell checks][native build and smoke test]]
 exercise the staged WebKitGTK delivery on Ubuntu 24.04 when its inputs change.
 The fallback Haskell build and Node renderer checks remain independent jobs.
 
+* Fourth increment — indexed Emacs marks
+
+The [[file:../system-design/2026-12-16-source-layout-system-design.org::*Updating a marked table in Emacs][selection walkthrough]]
+describes the ID index and the traversal order for bulk actions. Compare
+mark-all, marked-row retrieval, snapshot refresh and full rendering on
+the same 8,000-row table. Verify narrowing, page transitions, computed
+columns, and removal through unmark, deletion, delta and replacement.
+
 * Verification and release
 
 Follow zero-bug-policy for each defect. The reviewer records the failing

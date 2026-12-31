@@ -46,6 +46,14 @@ delivers a window, so marks for rows outside it survive a delta. When a
 marked ID returns to the window, Emacs refreshes its cached payload before
 the next render or bulk action.
 
+After =M= marks the visible rows, each rendered row checks its ID in the
+buffer's mark index. The index points to the same snapshot entries that
+hold the paged selection in mark order. If a producer updates a marked
+row, Emacs replaces the payload in its entry. A client-side bulk action
+still visits selected rows in table order, and a paged bulk action visits
+them in the order they were marked. An off-page mark stays indexed until
+it is removed. =U= clears the ordered selection and releases the index.
+
 The [[file:../../tests/lisp/table-view-test.el][ERT suite]] covers deletion,
 reset, reinsertion and paged marks. See the [[file:../proposals/state-consistency-plan.org][delivery plan]]
 and [[file:../reviews/incremental-render.org][incremental rendering invariants]].

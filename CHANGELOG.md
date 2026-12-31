@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.3.1.20261231.0 — 2026-12-31
+
+### Improved
+
+- Index Emacs marks by row ID to speed up large selections, rendering and
+  snapshot refresh. Bulk actions retain their selection order.
+
 ## 0.15.3.0.20261231.0 — 2026-12-31
 
 ### Fixed
