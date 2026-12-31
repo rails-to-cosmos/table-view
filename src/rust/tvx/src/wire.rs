@@ -41,6 +41,10 @@ pub fn json_to_string(v: &Value) -> String {
     }
 }
 
+pub fn json_cell_string(v: &Value) -> String {
+    if v.is_null() { String::new() } else { json_to_string(v) }
+}
+
 pub fn json_i64(v: &Value) -> i64 {
     match v {
         Value::Number(n) => n.as_i64().unwrap_or_else(|| n.as_f64().unwrap_or(0.0) as i64),
@@ -50,7 +54,7 @@ pub fn json_i64(v: &Value) -> i64 {
 }
 
 pub fn cell_str(row: &Value, key: &str) -> String {
-    row.get("cells").and_then(|c| c.get(key)).map(json_to_string).unwrap_or_default()
+    row.get("cells").and_then(|c| c.get(key)).map(json_cell_string).unwrap_or_default()
 }
 pub fn cell_i64(row: &Value, key: &str) -> i64 {
     row.get("cells").and_then(|c| c.get(key)).map(json_i64).unwrap_or(0)

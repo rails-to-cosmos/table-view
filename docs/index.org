@@ -56,11 +56,13 @@ Design records for features already in the package.
 
 * Bugs
 
-The [[file:proposals/state-consistency.org::*5. GTK feed lifecycle and Rust null values][repository review]]
-records the open Rust null conversion finding.
+See the [[file:proposals/state-consistency.org][repository review]] for findings
+and the [[file:proposals/state-consistency-plan.org][delivery plan]] for their status.
 
 ** Fixed
 
+- [[file:proposals/native-accelerator.org::*Opening and patching a row with an empty cell][Rust null conversion]]
+  treats JSON null as an empty string cell across open, update and insert.
 - [[file:native-window.org::*Streaming][GTK feed lifecycle]] pauses polling
   during loads, replays a snapshot on reload and removes the timer on exit.
 - [[file:proposals/state-consistency-plan.org::*Second increment — paging and source isolation][Paging and source isolation]]

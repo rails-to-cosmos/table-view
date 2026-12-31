@@ -1,5 +1,5 @@
 
-use crate::wire::{json_i64, json_to_string};
+use crate::wire::{json_cell_string, json_i64};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -72,7 +72,7 @@ impl Col {
         match self {
             Col::Int(col) => col[r] = json_i64(v),
             Col::Str(c) => {
-                let code = c.code_of(json_to_string(v));
+                let code = c.code_of(json_cell_string(v));
                 c.codes[r] = code;
             }
         }
@@ -81,8 +81,7 @@ impl Col {
         match self {
             Col::Int(col) => col.push(json_i64(v)),
             Col::Str(c) => {
-                let s = if v.is_null() { String::new() } else { json_to_string(v) };
-                let code = c.code_of(s);
+                let code = c.code_of(json_cell_string(v));
                 c.codes.push(code);
             }
         }

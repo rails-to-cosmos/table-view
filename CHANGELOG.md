@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## Rust accelerator 0.13.1 — 2026-12-31
+
+### Fixed
+
+- Treat JSON null as an empty string cell when opening, updating or
+  inserting rows. Preserve literal text and fields omitted from an update.
+
 ## Native window 0.1.0.2 — 2026-12-31
 
 ### Fixed

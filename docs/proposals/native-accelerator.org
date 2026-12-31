@@ -8,7 +8,21 @@
 The standalone [[file:../../src/rust/tvx/][Rust crate]] remains available. The Emacs bridge, its
 package and the automatic build flow have been retired. For current
 installation instructions, see the [[file:../guide.org::*Installation][guide]].
-The [[file:state-consistency.org][state consistency review]] tracks the crate's null conversion finding.
+
+* Opening and patching a row with an empty cell
+
+Open a table with a string column =name= and a row whose =name= is JSON
+=null=. The accelerator stores the empty string. A subsequent window
+returns an empty cell and applies the requested empty-cell placement when
+sorting. A second row containing the literal text ="null"= keeps that text
+and matches a filter for =null=.
+
+An upsert with =name: null=, whether it updates this row or inserts a new
+one, passes through the same cell conversion as =open=. An upsert that
+omits =name= preserves its previous value on an existing row and stores an
+empty cell on insert. Numeric missing values still use =0=. See also the
+[[file:nulls-ordering.org][null placement design]] and the
+[[file:../../src/rust/tvx/src/tests.rs][Rust regressions]].
 
 * Historical design
 

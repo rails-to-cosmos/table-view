@@ -79,6 +79,9 @@ as text, or add an explicit "is-empty" sort key ahead of it.
 
 * See also
 
+See the [[file:native-accelerator.org::*Opening and patching a row with an empty cell][accelerator walkthrough]]
+for how JSON null enters string columns through =open= and upsert.
+
 - Key reference and the spec =sort= field's =nulls=: [[file:../../README.md][README]] → “Sorting” and
   “Spec format”.
 - Native wire protocol: [[file:native-accelerator.org][Native accelerator (tvx)]].

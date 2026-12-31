@@ -158,3 +158,33 @@ fn append_missing_string_cell_is_empty_not_null() {
     assert_eq!(order, ["a", "z"]);
     assert_eq!(ids(&mut t, &[], "null"), Vec::<String>::new()); // no spurious "null"
 }
+
+fn check_nullable_text(t: &mut Table) {
+    assert_eq!(t.snap(0).cells["name"], "");
+    assert_eq!(t.snap(1).cells["name"], "null");
+    assert_eq!(t.snap(2).cells["name"], "");
+    assert_eq!(ids(t, &[], "null"), ["literal"]);
+    assert_eq!(ids(t, &[("name".into(), true)], ""), ["literal", "a", "b"]);
+    assert_eq!(ids_nf(t, &[("name".into(), false, true)], ""), ["a", "b", "literal"]);
+}
+
+#[test]
+fn open_nullable_text() {
+    let source = json!({"kind":"rows","rows":[
+        {"id":"a","cells":{"name":null}},
+        {"id":"literal","cells":{"name":"null"}},
+        {"id":"b","cells":{}}
+    ]});
+    check_nullable_text(&mut Table::build(&cols(), &source).unwrap());
+}
+
+#[test]
+fn patch_nullable_text() {
+    let mut t = Table::build(&cols(), &rows(&[("a", "old", 1), ("literal", "null", 2)])).unwrap();
+    t.patch(&[
+        json!({"id":"a","cells":{"name":null}}),
+        json!({"id":"literal","cells":{"num":3}}),
+        json!({"id":"b","cells":{"name":null}}),
+    ], &[]);
+    check_nullable_text(&mut t);
+}
