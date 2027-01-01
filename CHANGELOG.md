@@ -5,6 +5,13 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20270101.0 — 2027-01-01
+
+### Added
+
+- Add README badges for Emacs CI, the minimum Emacs version, and the
+  current release. Version bumps update the release badge.
+
 ## 0.15.4.1.20261231.2 — 2026-12-31
 
 ### Changed

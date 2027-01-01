@@ -94,8 +94,11 @@ bump-version:
 	  *) echo "usage: make major|minor|patch|build|rev"; exit 1 ;; \
 	esac; \
 	new="$$maj.$$min.$$pat.$$bld.$$today.$$rev"; \
-	NEW_VERSION="$$new" perl -pi -e \
+	export NEW_VERSION="$$new"; \
+	perl -pi -e \
 	  's/^(;; Version: )[0-9][0-9.]*/$$1.$$ENV{NEW_VERSION}/e' "$(EL)"; \
+	perl -pi -e \
+	  's{(!\[Version\]\(https://img\.shields\.io/badge/version-)[0-9.]+(?=-176B62\.svg\))}{$$1.$$ENV{NEW_VERSION}}e' README.md; \
 	echo "$(EL): $$cur -> $$new"
 
 ELPA_TOOLS ?= $(abspath ../elpa)
