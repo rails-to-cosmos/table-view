@@ -5,6 +5,16 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20270102.0 — 2027-01-02
+
+### Added
+
+- Add an offline order queue example and browser, GTK, and Emacs quick starts.
+
+### Fixed
+
+- Show the browser demo's supported filter controls in its help text.
+
 ## 0.15.4.1.20270101.0 — 2027-01-01
 
 ### Added

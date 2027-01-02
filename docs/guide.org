@@ -3,15 +3,20 @@
 
 [[file:index.org][Design wiki]] · [[file:component-install.org][Component installation]]
 
-#+begin_quote
-Declarative, producer-agnostic table views for Emacs --- render a JSON/alist
-spec into an aligned, sortable, filterable, org-table-styled buffer.
-#+end_quote
+Table View displays your rows with sorting, filtering, and live updates.
+Choose a renderer based on where the table will run.
 
-=table-view= is a tiny core (no dependencies beyond Emacs ≥ 28.1) that
-turns a declarative table description --- columns, actions, default sort
---- into a live read-only Emacs buffer and dispatches keys to
-consumer-registered command handlers.
+- *Browser.* Open =examples/orders.html= from your local checkout. The
+  [[#browser-renderer][browser walkthrough]] maps order data to rows and
+  shows how to replace a row by ID.
+- *GTK window.* Follow the [[file:native-window.org][native build guide]]. After
+  =make dist=, run
+  =./dist/native-window/table-view-window "file://$PWD/examples/orders.html"=
+  from the checkout root to open the order queue.
+- *Emacs.* The [[#installation][installation commands]] set up Emacs 28.1 or later.
+  To try it from the checkout root, run
+  =emacs -Q -L src/lisp/table-view -l examples/minimal.el=. The read-only
+  table dispatches commands to handlers supplied by your code.
 
 * Example
 :PROPERTIES:
@@ -113,7 +118,7 @@ Runnable demos live in [[file:../examples/][=examples/=]]:
 
 | File                                                   | Shows                                                                                                       |
 |--------------------------------------------------------+-------------------------------------------------------------------------------------------------------------|
-| [[file:../examples/minimal.el][=minimal.el=]]             | inline rows from a JSON spec                                                                                |
+| [[file:../examples/minimal.el][=minimal.el=]]             | inline rows from a Lisp alist                                                                               |
 | [[file:../examples/fill-function.el][=fill-function.el=]] | populate via a fill function (Emacs subprocesses)                                                           |
 | [[file:../examples/upsert.el][=upsert.el=]]               | streaming row updates via a timer                                                                           |
 | [[file:../examples/multi-sort.el][=multi-sort.el=]]       | column navigation, reordering, + multi-column (=C-u ^=) sorting                                             |
@@ -326,22 +331,35 @@ target string) to customise what a followed link does, or set
 :PROPERTIES:
 :CUSTOM_ID: browser-renderer
 :END:
-[[file:../src/js/table-view.js][=src/js/table-view.js=]] renders the same contract
-([[file:../SCHEMA.md][=SCHEMA.md=]]) in a browser. Open the [[file:../src/js/demo.html][demo]] directly. The checked-in
-script has no runtime dependencies. To change it, follow the
-[[file:system-design/2026-12-16-typescript-renderer-system-design.org][TypeScript build guide]].
+The [[file:../examples/orders.html][order queue]] loads the checked-in
+[[file:../src/js/table-view.js][browser script]]. Open the page from your
+checkout. Type =pending= to filter to two rows. Clear the query, click
+*Items* to sort by quantity, then click *Mark ORD-1042 packed*. Its badge
+changes in place.
+
+The page maps each ordinary order object into the [[file:../SCHEMA.md][shared schema]].
+The order number becomes =id= and the fields to display go in =cells=.
+Each column's =key= names the field to read. The *Items* column uses
+=type: "number"= and =sortable: true= for numeric sorting.
+
+The button passes a replacement to the handle returned by =TableView.mount=.
+It preserves the ID and sends all cells for the row.
 
 #+begin_src js
-const tv = TableView.mount(document.querySelector("#app"), view, {
-  onAction(command, id, row) { ... },   // like the Emacs handler alist
-  onLink(target, row)        { ... },   // follow an Org link
-  onFilter(q)                { ... },   // producer filters; `setRows' its answer
-});
+const packed = { ...orders[0], status: "Packed" };
+queue.upsertRow(toRow(packed));
 #+end_src
 
-The package versions the handle returned by =mount=. The [[file:../SCHEMA.md][schema]]
-defines producer data. These static methods expose the renderer's
-query, display and comparison rules.
+=upsertRow= replaces the whole row when the ID matches or appends a row
+when the ID is new. Keep the original data in your application and map
+it to rows again when values change. Use =setRows= when replacing the
+whole result set.
+
+The [[file:../src/js/demo.html][advanced demo]] exercises selection, links,
+row addition, deletion and pagination. See the
+[[file:system-design/2026-12-16-typescript-renderer-system-design.org][TypeScript build guide]]
+for renderer development. Static methods expose the renderer's query,
+display and comparison rules.
 
 #+begin_src js
 TableView.parseQuery(q, keys)   // the filter micro-syntax, tokenized

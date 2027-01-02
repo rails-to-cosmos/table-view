@@ -16,6 +16,7 @@ The [[file:system-design/2026-12-16-typescript-renderer-system-design.org][TypeS
 
 - =emacs/= contains the standalone Lisp renderer.
 - =web/= contains the dependency-free [[file:web-renderer.org][browser renderer]].
+  The [[file:../examples/orders.html][order queue example]] runs directly from a checkout.
 - =native-window/= contains the [[file:native-window.org][WebKitGTK host]] and the same browser script.
 
 The [[file:term.org][terminal renderer]] is a prototype outside this repository.

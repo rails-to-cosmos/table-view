@@ -7,6 +7,9 @@ The [[file:../src/ts/][TypeScript renderer modules]] implement the [[file:../src
 [[file:system-design/2026-12-16-typescript-renderer-system-design.org][build]] emits a dependency-free [[file:../src/js/table-view.js][script]] that exposes the [[file:guide.org::*Browser renderer][browser API]].
 Treat the [[file:../src/ts/styles.ts][embedded CSS]], including its comments, as code during prose edits.
 
+The [[file:../examples/orders.html][offline order queue]] demonstrates local
+filtering, sorting and live row updates.
+
 See the [[file:proposals/state-consistency.org][state consistency review]] for remote paging and source reset findings.
 
 * Remote page turns and source reset
