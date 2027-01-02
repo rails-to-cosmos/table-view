@@ -1,11 +1,11 @@
 ;;; table-view.el --- Declarative, producer-agnostic table view -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2025-2026 Dmitry Akatov
+;; Copyright (C) 2025-2027 Dmitry Akatov
 
 ;; Author: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; Maintainer: Dmitry Akatov <dmitry.akatov@protonmail.com>
 ;; URL: https://github.com/rails-to-cosmos/table-view
-;; Version: 0.15.4.1.20270102.0
+;; Version: 0.15.4.1.20270102.1
 ;; Package-Requires: ((emacs "28.1"))
 ;; Keywords: convenience, data, tools
 ;; SPDX-License-Identifier: MIT

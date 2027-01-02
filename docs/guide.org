@@ -1179,4 +1179,4 @@ On a new day the revision starts at zero.
 :PROPERTIES:
 :CUSTOM_ID: license
 :END:
-MIT © 2025-2026 Dmitry Akatov. See [[file:../LICENSE]].
+MIT © 2025-2027 Dmitry Akatov. See [[file:../LICENSE]].

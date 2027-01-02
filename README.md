@@ -2,7 +2,7 @@
 
 [![Emacs renderer](https://github.com/rails-to-cosmos/table-view/actions/workflows/emacs.yml/badge.svg)](https://github.com/rails-to-cosmos/table-view/actions/workflows/emacs.yml)
 [![Emacs 28.1+](https://img.shields.io/badge/Emacs-28.1%2B-7F5AB6.svg)](src/lisp/table-view/table-view.el)
-[![Version](https://img.shields.io/badge/version-0.15.4.1.20270102.0-176B62.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.15.4.1.20270102.1-176B62.svg)](CHANGELOG.md)
 
 Turn your data into an interactive table with sorting, filtering, and live
 row updates. Use the same row format in a browser, a GTK window, or Emacs.
@@ -79,4 +79,4 @@ changes and commit the regenerated JavaScript with the source. Run
 
 ## License
 
-MIT © 2025-2026 Dmitry Akatov. See [LICENSE](LICENSE).
+MIT © 2025-2027 Dmitry Akatov. See [LICENSE](LICENSE).

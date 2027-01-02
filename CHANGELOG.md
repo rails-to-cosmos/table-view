@@ -5,6 +5,12 @@ The rails-to-cosmos ELPA archive publishes the version from the
 
 ## Unreleased
 
+## 0.15.4.1.20270102.1 — 2027-01-02
+
+### Changed
+
+- Update copyright notices through 2027.
+
 ## 0.15.4.1.20270102.0 — 2027-01-02
 
 ### Added
